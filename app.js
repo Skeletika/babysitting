@@ -1,0 +1,1048 @@
+// app.js — BabyCalc
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let sessions = [];
+let templates = [];
+let settings = {
+    baseRate: 10,
+    nightRateType: 'fixed', // 'fixed' | 'percentage'
+    nightRateValue: 12,
+    kmRate: 0.45
+};
+
+// ─── Persistence ──────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'babycalc_data';
+
+function saveData() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessions, templates, settings }));
+}
+
+function loadData() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.sessions) sessions = parsed.sessions;
+        if (parsed.templates) templates = parsed.templates;
+        if (parsed.settings) settings = { ...settings, ...parsed.settings };
+    } catch (e) {
+        console.error('Erreur chargement données :', e);
+    }
+}
+
+// ─── DOM References ───────────────────────────────────────────────────────────
+const views = {
+    sessions: document.getElementById('view-sessions'),
+    templates: document.getElementById('view-templates'),
+    settings: document.getElementById('view-settings'),
+    calendar: document.getElementById('calendar-section'),
+    payslip: document.getElementById('view-payslip')
+};
+
+// Modals
+const modal = document.getElementById('modal-session');
+const templateModal = document.getElementById('modal-template');
+const dayDetailsModal = document.getElementById('modal-day-details');
+
+// Forms
+const sessionForm = document.getElementById('session-form');
+const settingsForm = document.getElementById('settings-form');
+const templateForm = document.getElementById('template-form');
+
+// Lists
+const sessionList = document.getElementById('session-list');
+const templateList = document.getElementById('template-list');
+const dayDetailsList = document.getElementById('day-details-list');
+
+// Multi-select
+const btnToggleSelect = document.getElementById('btn-toggle-select');
+const bulkActionBar = document.getElementById('bulk-action-bar');
+const selectedCountEl = document.getElementById('selected-count');
+const btnDeleteSelected = document.getElementById('btn-delete-selected');
+
+// Day Details
+const btnCloseDayDetails = document.getElementById('btn-close-day-details');
+const btnAddDaySession = document.getElementById('btn-add-day-session');
+const dayDetailsTitle = document.getElementById('day-details-title');
+
+// Header buttons
+const btnShowCalendar = document.getElementById('btn-show-calendar');
+const btnSettings = document.getElementById('btn-settings');
+
+// Session modal buttons
+const btnAddSession = document.getElementById('btn-add-session');
+const btnCloseModal = document.getElementById('btn-close-modal');
+const btnDeleteSession = document.getElementById('btn-delete-session');
+
+// Template buttons
+const btnCreateTemplate = document.getElementById('btn-create-template');
+const btnCloseTemplateModal = document.getElementById('btn-close-template-modal');
+const btnDeleteTemplate = document.getElementById('btn-delete-template');
+const btnShowTemplates = document.getElementById('btn-show-templates');
+const btnBackSessions = document.getElementById('btn-back-sessions');
+
+// Settings buttons
+const btnCloseSettings = document.getElementById('btn-close-settings');
+const btnExportData = document.getElementById('btn-export-data');
+const inputImportData = document.getElementById('input-import-data');
+
+// Calendar buttons
+const btnBackToSessions = document.getElementById('btn-back-to-sessions');
+const btnToggleCalendarView = document.getElementById('btn-toggle-calendar-view');
+
+const calendarMonthControls = document.getElementById('calendar-month-controls');
+const calendarDayControls = document.getElementById('calendar-day-controls');
+const calendarMonthView = document.getElementById('calendar-month-view');
+const calendarDayView = document.getElementById('calendar-day-view');
+
+const btnPrevMonth = document.getElementById('prev-month');
+const btnNextMonth = document.getElementById('next-month');
+const calendarMonthTitle = document.getElementById('calendar-month');
+const calendarGrid = document.getElementById('calendar-grid');
+
+const btnPrevDay = document.getElementById('prev-day');
+const btnNextDay = document.getElementById('next-day');
+const calendarDayTitle = document.getElementById('calendar-day-title');
+const calendarDaySessions = document.getElementById('calendar-day-sessions');
+const btnAddSessionForDay = document.getElementById('btn-add-session-for-day');
+
+// Salary display
+const totalSalaryEl = document.getElementById('total-salary');
+const totalHoursEl = document.getElementById('total-hours');
+const totalKmEl = document.getElementById('total-km');
+const totalBreakdownEl = document.getElementById('total-breakdown');
+const salaryMonthTitle = document.getElementById('salary-month-title');
+
+// Payslip
+const btnShowPayslip = document.getElementById('btn-show-payslip');
+const btnBackFromPayslip = document.getElementById('btn-back-from-payslip');
+const viewPayslip = document.getElementById('view-payslip');
+const payslipContent = document.getElementById('payslip-content');
+
+// Clock
+const currentTimeEl = document.getElementById('current-time');
+
+// Stepper (session modal)
+const elStart = document.getElementById('session-start');
+const elEnd = document.getElementById('session-end');
+const elPaidHours = document.getElementById('session-paid-hours');
+const elCalcHoursText = document.getElementById('calculated-hours-text');
+const btnIncHours = document.getElementById('btn-inc-hours');
+const btnDecHours = document.getElementById('btn-dec-hours');
+const btnResetHours = document.getElementById('btn-reset-hours');
+
+// ─── State variables ──────────────────────────────────────────────────────────
+let isManualOverride = false;
+let currentCalculatedHours = 0;
+let calendarCurrent = new Date(); // currently displayed month
+let calendarDayCurrent = new Date(); // currently displayed day
+let calendarMode = 'day'; // 'day' or 'month'
+let isSelectionMode = false;
+let selectedSessionIds = new Set();
+let currentDayDetailsDate = null;
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+function init() {
+    loadData();
+    setupEventListeners();
+    populateSettingsForm();
+    updateDashboard();
+    renderCalendar();
+
+    // Start clock
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // Register Service Worker for PWA
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js')
+            .then(reg => console.log('Service Worker enregistré avec succès:', reg))
+            .catch(err => console.error('Erreur lors de l enregistrement du Service Worker:', err));
+    }
+}
+
+function updateClock() {
+    if (!currentTimeEl) return;
+    const now = new Date();
+    currentTimeEl.textContent = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function getColorForChild(name, lightness = 65) {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    const h = Math.abs(hash) % 360;
+    return `hsl(${h}, 70%, ${lightness}%)`;
+}
+
+// ─── Event Listeners ──────────────────────────────────────────────────────────
+function setupEventListeners() {
+    // Navigation
+    btnSettings.addEventListener('click', () => switchView('settings'));
+    btnCloseSettings.addEventListener('click', () => switchView('sessions'));
+    btnShowTemplates.addEventListener('click', () => switchView('templates'));
+    btnBackSessions.addEventListener('click', () => switchView('sessions'));
+    btnShowCalendar.addEventListener('click', () => switchView('calendar'));
+    btnBackToSessions.addEventListener('click', () => switchView('sessions'));
+
+    // Payslip
+    btnShowPayslip.addEventListener('click', () => {
+        renderPayslip();
+        switchView('payslip');
+    });
+    btnBackFromPayslip.addEventListener('click', () => switchView('sessions'));
+
+    // Calendar navigation
+    btnToggleCalendarView.addEventListener('click', toggleCalendarView);
+
+    // Month controls
+    btnPrevMonth.addEventListener('click', () => {
+        calendarCurrent.setMonth(calendarCurrent.getMonth() - 1);
+        renderCalendar();
+    });
+    btnNextMonth.addEventListener('click', () => {
+        calendarCurrent.setMonth(calendarCurrent.getMonth() + 1);
+        renderCalendar();
+    });
+
+    // Day controls
+    btnPrevDay.addEventListener('click', () => {
+        calendarDayCurrent.setDate(calendarDayCurrent.getDate() - 1);
+        renderCalendar();
+    });
+    btnNextDay.addEventListener('click', () => {
+        calendarDayCurrent.setDate(calendarDayCurrent.getDate() + 1);
+        renderCalendar();
+    });
+    btnAddSessionForDay.addEventListener('click', () => {
+        const year = calendarDayCurrent.getFullYear();
+        const month = String(calendarDayCurrent.getMonth() + 1).padStart(2, '0');
+        const day = String(calendarDayCurrent.getDate()).padStart(2, '0');
+        openModal(null, `${year}-${month}-${day}`);
+    });
+
+    // Session modal
+    btnAddSession.addEventListener('click', () => openModal());
+    btnCloseModal.addEventListener('click', closeModal);
+    btnDeleteSession.addEventListener('click', deleteSession);
+    sessionForm.addEventListener('submit', handleSessionSubmit);
+
+    // Template modal
+    btnCreateTemplate.addEventListener('click', () => openTemplateModal());
+    btnCloseTemplateModal.addEventListener('click', closeTemplateModal);
+    btnDeleteTemplate.addEventListener('click', deleteTemplate);
+    templateForm.addEventListener('submit', handleTemplateSubmit);
+
+    // Settings form
+    settingsForm.addEventListener('submit', handleSettingsSubmit);
+    if (btnExportData) btnExportData.addEventListener('click', exportData);
+    if (inputImportData) inputImportData.addEventListener('change', importData);
+
+    // Multi-select
+    btnToggleSelect.addEventListener('click', toggleSelectionMode);
+    btnDeleteSelected.addEventListener('click', deleteSelectedSessions);
+
+    // Day Details Modal
+    btnCloseDayDetails.addEventListener('click', closeDayDetailsModal);
+    btnAddDaySession.addEventListener('click', () => {
+        closeDayDetailsModal();
+        openModal(null, currentDayDetailsDate);
+    });
+
+    // Stepper
+    elStart.addEventListener('change', updateCalculatedHoursUI);
+    elEnd.addEventListener('change', updateCalculatedHoursUI);
+    btnIncHours.addEventListener('click', () => {
+        elPaidHours.value = parseInt(elPaidHours.value || 0) + 1;
+        isManualOverride = true;
+    });
+    btnDecHours.addEventListener('click', () => {
+        let v = parseInt(elPaidHours.value || 0) - 1;
+        if (v < 0) v = 0;
+        elPaidHours.value = v;
+        isManualOverride = true;
+    });
+    btnResetHours.addEventListener('click', () => {
+        isManualOverride = false;
+        elPaidHours.value = currentCalculatedHours;
+    });
+    elPaidHours.addEventListener('input', () => { isManualOverride = true; });
+}
+
+// ─── View Management ──────────────────────────────────────────────────────────
+function switchView(viewName) {
+    Object.values(views).forEach(v => v.classList.add('hidden'));
+    if (views[viewName]) views[viewName].classList.remove('hidden');
+    if (viewName === 'settings') populateSettingsForm();
+    if (viewName === 'calendar') renderCalendar();
+    if (viewName === 'payslip') renderPayslip();
+}
+
+// ─── Hours Calculation ────────────────────────────────────────────────────────
+function getExactCalculatedHours(startTime, endTime) {
+    if (!startTime || !endTime) return 0;
+    const start = new Date(`2000-01-01T${startTime}`);
+    let end = new Date(`2000-01-01T${endTime}`);
+    if (end < start) end.setDate(end.getDate() + 1);
+    return (end - start) / (1000 * 60 * 60);
+}
+
+function updateCalculatedHoursUI() {
+    const exact = getExactCalculatedHours(elStart.value, elEnd.value);
+    currentCalculatedHours = exact > 0 ? Math.ceil(exact) : 0;
+    elCalcHoursText.textContent = `${formatHours(exact)} ➔ ${currentCalculatedHours}h`;
+    if (!isManualOverride) elPaidHours.value = currentCalculatedHours;
+}
+
+function formatHours(decimal) {
+    const h = Math.floor(decimal);
+    const m = Math.round((decimal - h) * 60);
+    return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`;
+}
+
+// ─── Session Modal ────────────────────────────────────────────────────────────
+function openModal(session = null, prefillDate = null) {
+    sessionForm.reset();
+    isManualOverride = false;
+    const multiDaysGroup = document.getElementById('group-multi-days');
+
+    if (session && session.id) {
+        // Edit mode
+        if (multiDaysGroup) multiDaysGroup.classList.add('hidden');
+        document.getElementById('session-id').value = session.id;
+        document.getElementById('session-name').value = session.name;
+        document.getElementById('session-date').value = session.date;
+        elStart.value = session.startTime;
+        elEnd.value = session.endTime;
+        document.getElementById('session-km').value = session.km || '';
+        document.getElementById('session-bonus').value = session.bonus || '';
+        isManualOverride = session.isManualOverride || false;
+        updateCalculatedHoursUI();
+        if (session.paidHours !== undefined) elPaidHours.value = session.paidHours;
+        btnDeleteSession.classList.remove('hidden');
+        document.querySelector('#modal-session .modal-title').textContent = 'Modifier garde';
+    } else {
+        // Add mode
+        if (multiDaysGroup) multiDaysGroup.classList.remove('hidden');
+        document.getElementById('session-id').value = '';
+        document.getElementById('session-date').valueAsDate = new Date();
+        if (prefillDate) document.getElementById('session-date').value = prefillDate;
+        updateCalculatedHoursUI();
+        btnDeleteSession.classList.add('hidden');
+        document.querySelector('#modal-session .modal-title').textContent = 'Nouvelle garde';
+    }
+    modal.classList.remove('hidden');
+}
+
+function closeModal() {
+    modal.classList.add('hidden');
+}
+
+// ─── Session CRUD ─────────────────────────────────────────────────────────────
+function handleSessionSubmit(e) {
+    e.preventDefault();
+    const id = document.getElementById('session-id').value;
+    const multiDaysInput = document.getElementById('session-multi-days');
+    const multiDaysStr = multiDaysInput ? multiDaysInput.value.trim() : '';
+
+    const baseData = {
+        name: document.getElementById('session-name').value,
+        date: document.getElementById('session-date').value,
+        startTime: elStart.value,
+        endTime: elEnd.value,
+        paidHours: parseInt(elPaidHours.value) || 0,
+        isManualOverride: isManualOverride,
+        km: parseFloat(document.getElementById('session-km').value) || 0,
+        bonus: parseFloat(document.getElementById('session-bonus').value) || 0
+    };
+
+    if (id) {
+        const idx = sessions.findIndex(s => s.id === id);
+        if (idx !== -1) sessions[idx] = { ...baseData, id: id };
+    } else {
+        if (multiDaysStr) {
+            const baseDateObj = new Date(baseData.date);
+            const year = baseDateObj.getFullYear();
+            const month = baseDateObj.getMonth();
+
+            const days = multiDaysStr.split(',').map(d => parseInt(d.trim())).filter(d => !isNaN(d) && d >= 1 && d <= 31);
+            if (days.length === 0) {
+                sessions.push({ ...baseData, id: Date.now().toString() });
+            } else {
+                days.forEach((day, i) => {
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    sessions.push({ ...baseData, id: Date.now().toString() + '-' + i, date: dateStr });
+                });
+            }
+        } else {
+            sessions.push({ ...baseData, id: Date.now().toString() });
+        }
+    }
+    sessions.sort((a, b) => new Date(b.date) - new Date(a.date));
+    saveData();
+    closeModal();
+    updateDashboard();
+    renderCalendar();
+}
+
+function deleteSession() {
+    const id = document.getElementById('session-id').value;
+    if (id && confirm('Supprimer cette garde ?')) {
+        sessions = sessions.filter(s => s.id !== id);
+        saveData();
+        closeModal();
+        updateDashboard();
+        renderCalendar();
+    }
+}
+
+// ─── Multi-select & Bulk Delete ───────────────────────────────────────────────
+function toggleSelectionMode() {
+    isSelectionMode = !isSelectionMode;
+    if (!isSelectionMode) {
+        selectedSessionIds.clear();
+        bulkActionBar.classList.add('hidden');
+        btnToggleSelect.textContent = 'Sélection';
+    } else {
+        bulkActionBar.classList.remove('hidden');
+        btnToggleSelect.textContent = 'Annuler sélection';
+        updateSelectedCount();
+    }
+    renderSessions();
+}
+
+window.toggleSessionSelection = function (id) {
+    if (selectedSessionIds.has(id)) {
+        selectedSessionIds.delete(id);
+    } else {
+        selectedSessionIds.add(id);
+    }
+    updateSelectedCount();
+};
+
+function updateSelectedCount() {
+    selectedCountEl.textContent = `${selectedSessionIds.size} sélectionné(s)`;
+    btnDeleteSelected.disabled = selectedSessionIds.size === 0;
+}
+
+function deleteSelectedSessions() {
+    if (selectedSessionIds.size === 0) return;
+    if (confirm(`Supprimer ces ${selectedSessionIds.size} gardes ?`)) {
+        sessions = sessions.filter(s => !selectedSessionIds.has(s.id));
+        selectedSessionIds.clear();
+        saveData();
+        updateDashboard();
+        renderCalendar();
+        toggleSelectionMode(); // Exit selection mode
+    }
+}
+
+// ─── Day Details Modal ────────────────────────────────────────────────────────
+window.openDayDetailsModal = function (dateStr, daySessions) {
+    currentDayDetailsDate = dateStr;
+    const dateObj = new Date(dateStr);
+    const formattedDate = dateObj.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    dayDetailsTitle.textContent = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
+
+    dayDetailsList.innerHTML = '';
+    if (daySessions.length === 0) {
+        dayDetailsList.innerHTML = '<div class="empty-state">Aucune garde ce jour-là.</div>';
+    } else {
+        daySessions.forEach(session => {
+            const stats = calculateSessionEarnings(session);
+            const li = document.createElement('li');
+            li.className = 'session-item';
+            li.innerHTML = `
+                <div class="session-info">
+                    <span class="session-name">${session.name}</span>
+                    <span class="session-hours" style="font-size:0.8rem;">${session.startTime} – ${session.endTime}</span>
+                </div>
+                <div class="session-earnings" style="display:flex; align-items:center; gap:8px;">
+                    <span class="session-cost" style="font-size:0.9rem;">${stats.earnings.toFixed(2)}€</span>
+                    <button class="btn-text" onclick="closeDayDetailsModal(); editSession('${session.id}')">✏️</button>
+                </div>`;
+            dayDetailsList.appendChild(li);
+        });
+    }
+    dayDetailsModal.classList.remove('hidden');
+};
+
+function closeDayDetailsModal() {
+    dayDetailsModal.classList.add('hidden');
+}
+
+// ─── Earnings Calculation ─────────────────────────────────────────────────────
+function calculateSessionEarnings(session) {
+    const start = new Date(`${session.date}T${session.startTime}`);
+    let end = new Date(`${session.date}T${session.endTime}`);
+    if (end < start) end.setDate(end.getDate() + 1);
+
+    const exactTotalHours = (end - start) / (1000 * 60 * 60);
+    let exactNormalHours = 0;
+    let exactNightHours = 0;
+
+    // Minute-by-minute split between normal (6h–21h) and night (21h–6h)
+    let cur = new Date(start);
+    while (cur < end) {
+        const h = cur.getHours();
+        if (h >= 21 || h < 6) exactNightHours += 1 / 60;
+        else exactNormalHours += 1 / 60;
+        cur.setMinutes(cur.getMinutes() + 1);
+    }
+
+    let paidHours = session.paidHours !== undefined
+        ? session.paidHours
+        : (exactTotalHours > 0 ? Math.ceil(exactTotalHours) : 0);
+
+    let paidNormalHours = 0;
+    let paidNightHours = 0;
+    if (exactTotalHours > 0) {
+        const ratio = paidHours / exactTotalHours;
+        paidNormalHours = exactNormalHours * ratio;
+        paidNightHours = exactNightHours * ratio;
+    }
+
+    let nightRate = settings.baseRate;
+    if (settings.nightRateType === 'fixed')
+        nightRate = settings.nightRateValue;
+    else if (settings.nightRateType === 'percentage')
+        nightRate = settings.baseRate * (1 + settings.nightRateValue / 100);
+
+    const normalEarnings = paidNormalHours * settings.baseRate;
+    const nightEarnings = paidNightHours * nightRate;
+    const kmEarnings = (session.km || 0) * settings.kmRate;
+    const bonus = session.bonus || 0;
+    const earnings = normalEarnings + nightEarnings + kmEarnings + bonus;
+
+    return {
+        totalHours: paidHours, exactTotalHours, normalHours: paidNormalHours,
+        nightHours: paidNightHours, normalEarnings, nightEarnings, kmEarnings, bonus, earnings
+    };
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+function updateDashboard() {
+    renderSessions();
+    renderTemplates();
+    updateTotals();
+}
+
+function renderSessions() {
+    sessionList.innerHTML = '';
+    if (sessions.length === 0) {
+        sessionList.innerHTML = '<div class="empty-state">Aucune garde ce mois-ci. Cliquez sur + pour en ajouter une.</div>';
+        return;
+    }
+    sessions.forEach(session => {
+        const stats = calculateSessionEarnings(session);
+        const dateObj = new Date(session.date);
+        const dateStr = dateObj.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+
+        const details = [];
+        if (stats.normalHours > 0) details.push(`${formatHours(stats.normalHours)} std`);
+        if (stats.nightHours > 0) details.push(`${formatHours(stats.nightHours)} nuit`);
+        if (session.km > 0) details.push(`${session.km}km`);
+        if (session.bonus > 0) details.push(`+${session.bonus}€ bonus`);
+
+        let checkboxHtml = '';
+        if (isSelectionMode) {
+            const isChecked = selectedSessionIds.has(session.id) ? 'checked' : '';
+            checkboxHtml = `<input type="checkbox" class="session-checkbox" ${isChecked} onchange="toggleSessionSelection('${session.id}')">`;
+        }
+
+        const childColorLight = getColorForChild(session.name, 94);
+        const childColorDark = getColorForChild(session.name, 50);
+
+        const li = document.createElement('li');
+        li.className = 'session-item';
+        li.style.backgroundColor = childColorLight;
+        li.style.borderLeft = `4px solid ${childColorDark}`;
+        li.innerHTML = `
+            ${checkboxHtml}
+            <div class="session-info" ${isSelectionMode ? 'style="pointer-events:none;"' : ''}>
+                <span class="session-name" style="color: ${childColorDark}">${session.name}</span>
+                <span class="session-date">${dateStr}</span>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">${details.join(' • ')}</div>
+            </div>
+            <div class="session-time" ${isSelectionMode ? 'style="pointer-events:none;"' : ''}>
+                <span class="session-hours">${session.startTime} – ${session.endTime}</span>
+                <span class="session-duration">${formatHours(stats.totalHours)}</span>
+            </div>
+            <div class="session-earnings" ${isSelectionMode ? 'style="pointer-events:none;"' : ''}>
+                <span class="session-cost">${stats.earnings.toFixed(2)}€</span>
+                <button class="btn-text" onclick="editSession('${session.id}')" style="font-size:0.8rem;margin-top:4px;display:block;text-align:right;">✏️</button>
+            </div>`;
+        sessionList.appendChild(li);
+    });
+}
+
+function updateTotals() {
+    const now = new Date();
+    const curMonth = now.getMonth();
+    const curYear = now.getFullYear();
+    const monthSessions = sessions.filter(s => {
+        const d = new Date(s.date);
+        return d.getMonth() === curMonth && d.getFullYear() === curYear;
+    });
+
+    let totalSalary = 0, totalHours = 0, totalKm = 0;
+    let sumNormal = 0, sumNight = 0, sumKm = 0, sumBonus = 0;
+
+    monthSessions.forEach(s => {
+        const st = calculateSessionEarnings(s);
+        totalSalary += st.earnings;
+        totalHours += st.totalHours;
+        totalKm += s.km || 0;
+        sumNormal += st.normalEarnings;
+        sumNight += st.nightEarnings;
+        sumKm += st.kmEarnings;
+        sumBonus += st.bonus;
+    });
+
+    const monthName = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    salaryMonthTitle.textContent = `Salaire de ${monthName.charAt(0).toUpperCase() + monthName.slice(1)}`;
+    totalSalaryEl.textContent = totalSalary.toFixed(2);
+    totalHoursEl.textContent = formatHours(totalHours);
+    totalKmEl.textContent = `${totalKm} km`;
+
+    const parts = [];
+    if (sumNormal > 0) parts.push(`Std: ${sumNormal.toFixed(2)}€`);
+    if (sumNight > 0) parts.push(`Nuit: ${sumNight.toFixed(2)}€`);
+    if (sumKm > 0) parts.push(`Km: ${sumKm.toFixed(2)}€`);
+    if (sumBonus > 0) parts.push(`Bonus: ${sumBonus.toFixed(2)}€`);
+    totalBreakdownEl.innerHTML = parts.join(' &nbsp;|&nbsp; ');
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────────
+function populateSettingsForm() {
+    document.getElementById('base-rate').value = settings.baseRate;
+    document.getElementById('night-rate-type').value = settings.nightRateType;
+    document.getElementById('night-rate-value').value = settings.nightRateValue;
+    document.getElementById('km-rate').value = settings.kmRate;
+}
+
+function handleSettingsSubmit(e) {
+    e.preventDefault();
+    settings.baseRate = parseFloat(document.getElementById('base-rate').value) || 0;
+    settings.nightRateType = document.getElementById('night-rate-type').value;
+    settings.nightRateValue = parseFloat(document.getElementById('night-rate-value').value) || 0;
+    settings.kmRate = parseFloat(document.getElementById('km-rate').value) || 0;
+    saveData();
+    switchView('sessions');
+    updateDashboard();
+}
+
+// ─── Calendar ─────────────────────────────────────────────────────────────────
+function toggleCalendarView() {
+    if (calendarMode === 'day') {
+        calendarMode = 'month';
+        btnToggleCalendarView.textContent = 'Vue jour';
+        calendarMonthControls.classList.remove('hidden');
+        calendarMonthView.classList.remove('hidden');
+        calendarDayControls.classList.add('hidden');
+        calendarDayView.classList.add('hidden');
+    } else {
+        calendarMode = 'day';
+        btnToggleCalendarView.textContent = "Vue d'ensemble";
+        calendarMonthControls.classList.add('hidden');
+        calendarMonthView.classList.add('hidden');
+        calendarDayControls.classList.remove('hidden');
+        calendarDayView.classList.remove('hidden');
+    }
+    renderCalendar();
+}
+
+function renderCalendar() {
+    if (calendarMode === 'day') {
+        renderDayView();
+    } else {
+        renderMonthView();
+    }
+}
+
+function renderDayView() {
+    const year = calendarDayCurrent.getFullYear();
+    const month = String(calendarDayCurrent.getMonth() + 1).padStart(2, '0');
+    const day = String(calendarDayCurrent.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+
+    const formattedDate = calendarDayCurrent.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    calendarDayTitle.textContent = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
+
+    const daySessions = sessions.filter(s => s.date === dateStr);
+    daySessions.sort((a, b) => a.startTime.localeCompare(b.startTime));
+    calendarDaySessions.innerHTML = '';
+
+    if (daySessions.length === 0) {
+        calendarDaySessions.innerHTML = '<div class="empty-state">Aucune garde ce jour-là.</div>';
+    } else {
+        daySessions.forEach(session => {
+            const stats = calculateSessionEarnings(session);
+            const childColor = getColorForChild(session.name);
+            const li = document.createElement('li');
+            li.className = 'session-item timeline-item';
+            li.style.setProperty('--child-color', childColor);
+            li.innerHTML = `
+                <div class="session-info">
+                    <span class="session-name">${session.name}</span>
+                    <span class="session-hours" style="font-size:0.8rem;">${session.startTime} – ${session.endTime}</span>
+                </div>
+                <div class="session-earnings" style="display:flex; align-items:center; gap:8px;">
+                    <span class="session-cost" style="font-size:0.9rem;">${stats.earnings.toFixed(2)}€</span>
+                    <button class="btn-text" onclick="editSession('${session.id}')">✏️</button>
+                </div>`;
+            calendarDaySessions.appendChild(li);
+        });
+    }
+}
+
+function renderMonthView() {
+    calendarGrid.innerHTML = '';
+    const year = calendarCurrent.getFullYear();
+    const month = calendarCurrent.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0).getDate();
+
+    const mName = firstDay.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    calendarMonthTitle.textContent = mName.charAt(0).toUpperCase() + mName.slice(1);
+
+    // Blank cells before day 1 (Sunday = 0 → offset 0)
+    const offset = firstDay.getDay();
+    for (let i = 0; i < offset; i++) {
+        const blank = document.createElement('div');
+        blank.className = 'calendar-day empty';
+        calendarGrid.appendChild(blank);
+    }
+
+    const today = new Date();
+    for (let d = 1; d <= lastDay; d++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const cell = document.createElement('div');
+        cell.className = 'calendar-day';
+        cell.dataset.date = dateStr;
+
+        const numSpan = document.createElement('span');
+        numSpan.className = 'day-number';
+        numSpan.textContent = d;
+        cell.appendChild(numSpan);
+
+        if (today.getFullYear() === year && today.getMonth() === month && today.getDate() === d) {
+            cell.classList.add('today');
+        }
+
+        // Find sessions for this day
+        const daySessions = sessions.filter(s => s.date === dateStr);
+        if (daySessions.length > 0) {
+            cell.classList.add('has-session');
+            daySessions.forEach(s => {
+                const badge = document.createElement('div');
+                badge.className = 'session-badge';
+                badge.textContent = `${s.startTime}–${s.endTime}`;
+                cell.appendChild(badge);
+            });
+        }
+
+        cell.addEventListener('click', () => {
+            // When clicking a day in month view, switch to day view for that day
+            calendarDayCurrent = new Date(year, month, d);
+            calendarMode = 'day';
+            btnToggleCalendarView.textContent = "Vue d'ensemble";
+            calendarMonthControls.classList.add('hidden');
+            calendarMonthView.classList.add('hidden');
+            calendarDayControls.classList.remove('hidden');
+            calendarDayView.classList.remove('hidden');
+            renderCalendar();
+        });
+        calendarGrid.appendChild(cell);
+    }
+}
+
+// ─── Templates ────────────────────────────────────────────────────────────────
+function openTemplateModal(template = null) {
+    templateForm.reset();
+    if (template) {
+        document.getElementById('template-id').value = template.id;
+        document.getElementById('template-name').value = template.name;
+        document.getElementById('template-start').value = template.startTime;
+        document.getElementById('template-end').value = template.endTime;
+        document.querySelectorAll('input[name="template-days"]').forEach(cb => {
+            cb.checked = template.days.includes(parseInt(cb.value));
+        });
+        document.getElementById('template-modal-title').textContent = 'Modifier modèle';
+        btnDeleteTemplate.classList.remove('hidden');
+    } else {
+        document.getElementById('template-id').value = '';
+        document.getElementById('template-modal-title').textContent = 'Nouveau modèle';
+        btnDeleteTemplate.classList.add('hidden');
+    }
+    templateModal.classList.remove('hidden');
+}
+
+function closeTemplateModal() {
+    templateModal.classList.add('hidden');
+}
+
+function handleTemplateSubmit(e) {
+    e.preventDefault();
+    const days = Array.from(document.querySelectorAll('input[name="template-days"]:checked'))
+        .map(cb => parseInt(cb.value));
+    if (days.length === 0) { alert('Veuillez sélectionner au moins un jour.'); return; }
+
+    const id = document.getElementById('template-id').value;
+    const data = {
+        id: id || Date.now().toString(),
+        name: document.getElementById('template-name').value,
+        days,
+        startTime: document.getElementById('template-start').value,
+        endTime: document.getElementById('template-end').value
+    };
+
+    if (id) {
+        const idx = templates.findIndex(t => t.id === id);
+        if (idx !== -1) templates[idx] = data;
+    } else {
+        templates.push(data);
+    }
+    saveData();
+    closeTemplateModal();
+    updateDashboard();
+}
+
+function deleteTemplate() {
+    const id = document.getElementById('template-id').value;
+    if (id && confirm('Supprimer ce modèle ?')) {
+        templates = templates.filter(t => t.id !== id);
+        saveData();
+        closeTemplateModal();
+        updateDashboard();
+    }
+}
+
+function renderTemplates() {
+    templateList.innerHTML = '';
+    if (templates.length === 0) {
+        templateList.innerHTML = '<div class="empty-state">Aucun modèle. Créez-en un pour générer des gardes rapidement.</div>';
+        return;
+    }
+    const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+    templates.forEach(t => {
+        const li = document.createElement('li');
+        li.className = 'template-item';
+        li.innerHTML = `
+            <div class="session-info">
+                <span class="session-name">${t.name}</span>
+                <span class="session-date">${t.days.map(d => dayNames[d]).join(', ')}</span>
+                <span class="session-hours" style="font-size:0.8rem;">${t.startTime} – ${t.endTime}</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn-text" style="color:var(--primary);" onclick="generateFromTemplate('${t.id}')">Générer</button>
+                <button class="btn-text" onclick="editTemplate('${t.id}')">✏️</button>
+                <button class="btn-text" style="color:var(--danger);" onclick="purgeTemplateSessions('${t.id}')">🗑️</button>
+            </div>`;
+        templateList.appendChild(li);
+    });
+}
+
+// ─── Template Generation ──────────────────────────────────────────────────────
+window.generateFromTemplate = function (templateId) {
+    const t = templates.find(tp => tp.id === templateId);
+    if (!t) return;
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const days = new Date(year, month + 1, 0).getDate();
+    let added = 0;
+
+    for (let d = 1; d <= days; d++) {
+        const date = new Date(year, month, d);
+        if (!t.days.includes(date.getDay())) continue;
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const exists = sessions.some(s => s.name === t.name && s.date === dateStr && s.startTime === t.startTime);
+        if (exists) continue;
+        const exact = getExactCalculatedHours(t.startTime, t.endTime);
+        sessions.push({
+            id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+            name: t.name, date: dateStr,
+            startTime: t.startTime, endTime: t.endTime,
+            paidHours: exact > 0 ? Math.ceil(exact) : 0,
+            isManualOverride: false, km: 0, bonus: 0
+        });
+        added++;
+    }
+    if (added > 0) {
+        sessions.sort((a, b) => new Date(b.date) - new Date(a.date));
+        saveData();
+        updateDashboard();
+        renderCalendar();
+        alert(`${added} garde(s) générée(s) pour ce mois !`);
+        switchView('sessions');
+    } else {
+        alert('Aucune nouvelle garde à générer (déjà existantes ou aucun jour correspondant).');
+    }
+};
+
+window.purgeTemplateSessions = function (templateId) {
+    const t = templates.find(tp => tp.id === templateId);
+    if (!t) return;
+
+    if (!confirm('Voulez-vous vraiment supprimer toutes les gardes (passées et futures) correspondant à ce modèle ?')) return;
+
+    const countBefore = sessions.length;
+    sessions = sessions.filter(s => !(s.name === t.name && s.startTime === t.startTime && s.endTime === t.endTime));
+    const deletedCount = countBefore - sessions.length;
+
+    if (deletedCount > 0) {
+        alert(`${deletedCount} garde(s) liée(s) à ce modèle ont été supprimées.`);
+        saveData();
+        updateDashboard();
+        renderCalendar();
+    } else {
+        alert('Aucune garde correspondante trouvée.');
+    }
+};
+
+// ─── Global edit helpers (called from inline onclick) ─────────────────────────
+window.editSession = id => { const s = sessions.find(s => s.id === id); if (s) openModal(s); };
+window.editTemplate = id => { const t = templates.find(t => t.id === id); if (t) openTemplateModal(t); };
+
+// ─── Payslip ──────────────────────────────────────────────────────────────────
+function renderPayslip() {
+    payslipContent.innerHTML = '';
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+
+    const monthSessions = sessions.filter(s => {
+        const d = new Date(s.date);
+        return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+    });
+
+    if (monthSessions.length === 0) {
+        payslipContent.innerHTML = '<div class="empty-state">Aucune donnée pour ce mois.</div>';
+        return;
+    }
+
+    // Sort chronologically for the details view
+    monthSessions.sort((a, b) => new Date(a.date) - new Date(b.date) || a.startTime.localeCompare(b.startTime));
+
+    let tNormal = 0, tNight = 0, tKm = 0, tBonus = 0;
+    let earnNormal = 0, earnNight = 0, earnKm = 0, earnTotal = 0;
+
+    const detailsHTML = monthSessions.map(s => {
+        const stats = calculateSessionEarnings(s);
+        tNormal += stats.normalHours;
+        tNight += stats.nightHours;
+        tKm += s.km || 0;
+        tBonus += s.bonus || 0;
+        earnNormal += stats.normalEarnings;
+        earnNight += stats.nightEarnings;
+        earnKm += stats.kmEarnings;
+        earnTotal += stats.earnings;
+
+        const dateObj = new Date(s.date);
+        const dateStr = dateObj.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+
+        return `
+        <div style="border-bottom: 1px solid var(--border-color); padding: 12px 0; display:flex; justify-content:space-between; align-items: center;">
+            <div>
+                <strong style="color: var(--primary-dark);">${dateStr} - ${s.name}</strong><br>
+                <span style="font-size:0.85rem;color:var(--text-muted);">${s.startTime}–${s.endTime} (${formatHours(stats.totalHours)})</span>
+            </div>
+            <div style="text-align:right; font-weight:600; font-size: 1.05rem;">
+                ${stats.earnings.toFixed(2)}€
+            </div>
+        </div>`;
+    }).join('');
+
+    payslipContent.innerHTML = `
+        <h4 style="margin-bottom:16px; color:var(--primary-dark); text-transform:uppercase; letter-spacing:1px; font-size:0.85rem;">Récapitulatif Global</h4>
+        
+        <div style="display:grid; grid-template-columns: 1fr auto auto; gap: 8px 16px; margin-bottom: 32px; font-size: 0.95rem;">
+            <div style="color:var(--text-muted);">Heures Normales</div>
+            <div style="text-align:right; color:var(--text-muted);">${formatHours(tNormal)} x ${settings.baseRate}€</div>
+            <div style="text-align:right;font-weight:600;">${earnNormal.toFixed(2)}€</div>
+            
+            <div style="color:var(--text-muted);">Heures de Nuit</div>
+            <div style="text-align:right; color:var(--text-muted);">${formatHours(tNight)}</div>
+            <div style="text-align:right;font-weight:600;">${earnNight.toFixed(2)}€</div>
+            
+            <div style="color:var(--text-muted);">Indemnités Km</div>
+            <div style="text-align:right; color:var(--text-muted);">${tKm}km x ${settings.kmRate}€</div>
+            <div style="text-align:right;font-weight:600;">${earnKm.toFixed(2)}€</div>
+            
+            <div style="color:var(--text-muted);">Bonus cumulés</div>
+            <div></div>
+            <div style="text-align:right;font-weight:600;">${tBonus.toFixed(2)}€</div>
+            
+            <div style="grid-column: 1 / -1; height: 1px; background: var(--border-color); margin: 8px 0;"></div>
+            
+            <div style="font-weight:700; font-size:1.15rem; color:var(--text-main);">TOTAL NET</div>
+            <div></div>
+            <div style="text-align:right; font-weight:800; font-size:1.25rem; color:var(--primary);">${earnTotal.toFixed(2)}€</div>
+        </div>
+
+        <h4 style="margin-bottom:12px; color:var(--primary-dark); text-transform:uppercase; letter-spacing:1px; font-size:0.85rem;">Détail par garde</h4>
+        <div style="font-size: 0.9rem; background: var(--bg-color); border-radius: var(--radius-md); padding: 0 12px;">
+            ${detailsHTML}
+        </div>
+    `;
+}
+
+// ─── Data Export & Import ─────────────────────────────────────────────────────
+function exportData() {
+    const dataObj = {
+        sessions: sessions,
+        settings: settings,
+        templates: templates,
+        exportDate: new Date().toISOString()
+    };
+    const dataStr = JSON.stringify(dataObj, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `babycalc_backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(a);
+    a.click();
+
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function importData(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function (event) {
+        try {
+            const importedData = JSON.parse(event.target.result);
+
+            if (importedData.sessions && Array.isArray(importedData.sessions)) {
+                if (confirm('Attention : Cette action remplacera toutes vos données actuelles. Voulez-vous continuer ?')) {
+                    sessions = importedData.sessions;
+                    if (importedData.settings) settings = importedData.settings;
+                    if (importedData.templates && Array.isArray(importedData.templates)) templates = importedData.templates;
+
+                    saveData();
+                    updateDashboard();
+                    renderCalendar();
+                    switchView('sessions');
+                    alert('Données restaurées avec succès !');
+                }
+            } else {
+                alert('Le fichier sélectionné ne semble pas être une sauvegarde valide.');
+            }
+        } catch (error) {
+            alert('Erreur lors de la lecture du fichier. Assurez-vous agit bien d un fichier JSON.');
+            console.error(error);
+        }
+        e.target.value = '';
+    };
+    reader.readAsText(file);
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', init);

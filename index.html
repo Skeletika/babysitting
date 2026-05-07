@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#10B981">
+    
+    <!-- PWA Meta tags for iOS -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Gardes">
+    <meta name="application-name" content="Gardes">
+    
+    <title>Gardes - Suivi Babysitting</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- Apple Touch Icon (Mettez une image PNG de 192x192 dans ce dossier) -->
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="calendar.css">
+</head>
+<body>
+    
+    <!-- Header -->
+    <header class="app-header">
+        <h1 class="app-title" style="display:flex;align-items:center;gap:12px;">Gardes <span id="current-time" style="font-size:0.9rem;font-weight:normal;opacity:0.8;"></span></h1>
+        <div class="header-actions">
+            <button id="btn-show-calendar" class="btn-icon" aria-label="Calendrier">📅</button>
+            <button id="btn-settings" class="btn-icon" aria-label="Paramètres">⚙️</button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="app-main">
+        
+        <!-- Total Salary Display (Prominent) -->
+        <section class="salary-display">
+            <h2 class="salary-title" id="salary-month-title">Salaire du mois</h2>
+            <div class="salary-amount">
+                <span id="total-salary">0.00</span>
+                <span class="currency">€</span>
+            </div>
+            <div class="salary-details">
+                <span id="total-hours">0h00</span>
+                <span class="details-separator">•</span>
+                <span id="total-km">0 km</span>
+            </div>
+            <div class="salary-breakdown" id="total-breakdown" style="margin-top: 12px; font-size: 0.85rem; opacity: 0.85; line-height: 1.4;">
+                <!-- Breakdown will be injected here -->
+            </div>
+            <button id="btn-show-payslip" class="btn-text" style="margin-top: 16px; display: block; margin-left: auto; margin-right: auto; color: white; background: rgba(255,255,255,0.2); padding: 8px 16px; border-radius: 20px; font-weight: 500;">📄 Fiche de Paie Détaillée</button>
+        </section>
+
+        <!-- Sessions Section -->
+        <section class="sessions-section" id="view-sessions">
+            <div class="section-header">
+                <h3 class="section-title">Mes Gardes</h3>
+                <div>
+                    <button id="btn-toggle-select" class="btn-text" style="margin-right: 8px;">Sélection</button>
+                    <button id="btn-show-templates" class="btn-text">Modèles</button>
+                </div>
+            </div>
+            
+            <div id="bulk-action-bar" class="bulk-action-bar hidden">
+                <span id="selected-count">0 sélectionné(s)</span>
+                <button id="btn-delete-selected" class="btn-text" style="color: var(--danger);">Supprimer</button>
+            </div>
+            
+            <ul class="session-list" id="session-list">
+                <!-- Session items will be dynamically injected here -->
+            </ul>
+        </section>
+
+        <!-- Calendar Section (Initially hidden) -->
+        <section class="calendar-section hidden" id="calendar-section">
+            <div class="section-header">
+                <h3 class="section-title">Calendrier</h3>
+                <div>
+                    <button id="btn-toggle-calendar-view" class="btn-text" style="margin-right: 8px;">Vue d'ensemble</button>
+                    <button id="btn-back-to-sessions" class="btn-text">Retour</button>
+                </div>
+            </div>
+            
+            <!-- Month View Controls -->
+            <div id="calendar-month-controls" class="calendar-controls hidden">
+                <button id="prev-month" class="btn-icon">←</button>
+                <h3 id="calendar-month" class="month-title"></h3>
+                <button id="next-month" class="btn-icon">→</button>
+            </div>
+            
+            <!-- Day View Controls -->
+            <div id="calendar-day-controls" class="calendar-controls">
+                <button id="prev-day" class="btn-icon">←</button>
+                <h3 id="calendar-day-title" class="month-title"></h3>
+                <button id="next-day" class="btn-icon">→</button>
+            </div>
+
+            <!-- Month Grid -->
+            <div id="calendar-month-view" class="hidden">
+                <div class="calendar-weekdays">
+                    <span>Dim</span><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span>
+                </div>
+                <div id="calendar-grid" class="calendar-grid"></div>
+            </div>
+            
+            <!-- Day Details View -->
+            <div id="calendar-day-view">
+                <ul class="session-list timeline-list" id="calendar-day-sessions">
+                    <!-- Day sessions injected here -->
+                </ul>
+                <div style="margin-top: 24px; text-align: center;">
+                    <button id="btn-add-session-for-day" class="btn-primary" style="width: auto; padding: 12px 24px;">+ Ajouter une garde ce jour</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Templates Section (Initially hidden) -->
+        <section class="templates-section hidden" id="view-templates">
+            <div class="section-header">
+                <h3 class="section-title">Modèles de Garde</h3>
+                <button id="btn-back-sessions" class="btn-text">Retour</button>
+            </div>
+            
+            <ul class="template-list" id="template-list">
+                <!-- Template items injected here -->
+            </ul>
+            
+            <button id="btn-create-template" class="btn-primary">Créer un modèle</button>
+        </section>
+
+        <!-- Payslip Section (Initially hidden) -->
+        <section class="payslip-section hidden" id="view-payslip">
+            <div class="section-header">
+                <h3 class="section-title">Fiche de Paie</h3>
+                <button id="btn-back-from-payslip" class="btn-text">Retour</button>
+            </div>
+            
+            <div id="payslip-content" style="background: var(--surface-color); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-sm); font-size: 0.95rem; line-height: 1.6;">
+                <!-- Payslip details injected here -->
+            </div>
+        </section>
+
+        <!-- Settings Section (Initially hidden) -->
+        <section class="settings-section hidden" id="view-settings">
+            <div class="section-header">
+                <h3 class="section-title">Paramètres</h3>
+                <button id="btn-close-settings" class="btn-icon">✖️</button>
+            </div>
+            
+            <form id="settings-form" class="settings-form">
+                <div class="form-group">
+                    <label for="base-rate">Taux horaire de base (€/h)</label>
+                    <input type="number" id="base-rate" name="base-rate" step="0.1" inputmode="decimal" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="night-rate-type">Majoration de nuit (21h-6h)</label>
+                    <select id="night-rate-type" name="night-rate-type">
+                        <option value="fixed">Taux fixe (€/h)</option>
+                        <option value="percentage">Pourcentage (+%)</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="night-rate-value">Valeur majoration nuit</label>
+                    <input type="number" id="night-rate-value" name="night-rate-value" step="0.1" inputmode="decimal">
+                </div>
+                
+                <div class="form-group">
+                    <label for="km-rate">Indemnité kilométrique (€/km)</label>
+                    <input type="number" id="km-rate" name="km-rate" step="0.01" inputmode="decimal" value="0.45">
+                </div>
+                
+                <button type="submit" class="btn-primary">Enregistrer</button>
+            </form>
+
+            <div class="data-management" style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-color);">
+                <h4 style="margin-bottom: 16px; color: var(--primary-dark); font-size: 1rem;">Sauvegarde des données</h4>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.4;">
+                    Vos données sont stockées localement. Exportez-les pour changer d'appareil ou par sécurité.
+                </p>
+                <div style="display: flex; gap: 12px; flex-direction: column;">
+                    <button id="btn-export-data" class="btn-primary" style="background-color: var(--surface-color); color: var(--primary); border: 1px solid var(--primary);">📥 Exporter mes données</button>
+                    
+                    <label for="input-import-data" class="btn-primary" style="background-color: var(--surface-color); color: var(--text-main); border: 1px solid var(--border-color); text-align: center; cursor: pointer;">
+                        📤 Restaurer des données
+                    </label>
+                    <input type="file" id="input-import-data" accept=".json" style="display: none;">
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Floating Action Button for Adding a Session -->
+    <button id="btn-add-session" class="fab-add" aria-label="Ajouter une garde">
+        <span class="fab-icon">+</span>
+    </button>
+
+    <!-- Modal for Adding/Editing Session (Initially hidden) -->
+    <div class="modal-overlay hidden" id="modal-session">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title">Nouvelle garde</h3>
+                <button id="btn-close-modal" class="btn-icon">✖️</button>
+            </div>
+            
+            <form id="session-form" class="session-form">
+                <input type="hidden" id="session-id">
+                <div class="form-group">
+                    <label for="session-name">Nom (ex: Enfant 1)</label>
+                    <input type="text" id="session-name" name="session-name" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="session-date">Date (ou Mois pour jours multiples)</label>
+                    <input type="date" id="session-date" name="session-date" required>
+                </div>
+                
+                <div class="form-group" id="group-multi-days">
+                    <label for="session-multi-days">Jours multiples (Optionnel, ex: 8, 10, 15)</label>
+                    <input type="text" id="session-multi-days" name="session-multi-days" placeholder="Laissez vide pour une seule garde">
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">Crée plusieurs gardes sur le mois de la date choisie.</div>
+                </div>
+                
+                <div class="form-group form-group-row">
+                    <div class="form-col">
+                        <label for="session-start">Début</label>
+                        <input type="time" id="session-start" name="session-start" required>
+                    </div>
+                    <div class="form-col">
+                        <label for="session-end">Fin</label>
+                        <input type="time" id="session-end" name="session-end" required>
+                    </div>
+                </div>
+                
+                <div class="form-group" id="paid-hours-group">
+                    <label>Heures payées</label>
+                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px;">Temps calculé : <span id="calculated-hours-text">--</span> (arrondi supérieur)</div>
+                    <div class="stepper" style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" class="stepper-btn" id="btn-dec-hours" style="width: 44px; height: 44px; background: var(--surface-color); border: 1px solid #E5E7EB; border-radius: 8px; font-size: 1.5rem; color: var(--primary); cursor: pointer; display: flex; justify-content: center; align-items: center;">-</button>
+                        <input type="number" id="session-paid-hours" name="session-paid-hours" step="1" min="0" inputmode="numeric" required style="width: 80px; text-align: center; font-size: 1.25rem; font-weight: 600; padding: 8px; border: 1px solid #E5E7EB; border-radius: 8px;">
+                        <button type="button" class="stepper-btn" id="btn-inc-hours" style="width: 44px; height: 44px; background: var(--surface-color); border: 1px solid #E5E7EB; border-radius: 8px; font-size: 1.5rem; color: var(--primary); cursor: pointer; display: flex; justify-content: center; align-items: center;">+</button>
+                        <button type="button" class="btn-text" id="btn-reset-hours" style="margin-left: 8px; padding: 8px;">Auto</button>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="session-km">Kilomètres parcourus (optionnel)</label>
+                    <input type="number" id="session-km" name="session-km" step="0.1" inputmode="decimal">
+                </div>
+                
+                <div class="form-group">
+                    <label for="session-bonus">Bonus exceptionnel (€) (optionnel)</label>
+                    <input type="number" id="session-bonus" name="session-bonus" step="0.1" inputmode="decimal">
+                </div>
+                
+                <div class="modal-actions">
+                    <button type="button" id="btn-delete-session" class="btn-danger hidden">Supprimer</button>
+                    <button type="submit" class="btn-primary">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal for Adding/Editing Template (Initially hidden) -->
+    <div class="modal-overlay hidden" id="modal-template">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="template-modal-title">Nouveau modèle</h3>
+                <button id="btn-close-template-modal" class="btn-icon">✖️</button>
+            </div>
+            
+            <form id="template-form" class="session-form">
+                <input type="hidden" id="template-id">
+                <div class="form-group">
+                    <label for="template-name">Nom (ex: Enfant 1)</label>
+                    <input type="text" id="template-name" name="template-name" required>
+                </div>
+                
+                <div class="form-group">
+                    <label>Jours de la semaine</label>
+                    <div class="days-selector">
+                        <label class="day-checkbox"><input type="checkbox" name="template-days" value="1"> Lun</label>
+                        <label class="day-checkbox"><input type="checkbox" name="template-days" value="2"> Mar</label>
+                        <label class="day-checkbox"><input type="checkbox" name="template-days" value="3"> Mer</label>
+                        <label class="day-checkbox"><input type="checkbox" name="template-days" value="4"> Jeu</label>
+                        <label class="day-checkbox"><input type="checkbox" name="template-days" value="5"> Ven</label>
+                        <label class="day-checkbox"><input type="checkbox" name="template-days" value="6"> Sam</label>
+                        <label class="day-checkbox"><input type="checkbox" name="template-days" value="0"> Dim</label>
+                    </div>
+                </div>
+                
+                <div class="form-group form-group-row">
+                    <div class="form-col">
+                        <label for="template-start">Début</label>
+                        <input type="time" id="template-start" name="template-start" required>
+                    </div>
+                    <div class="form-col">
+                        <label for="template-end">Fin</label>
+                        <input type="time" id="template-end" name="template-end" required>
+                    </div>
+                </div>
+                
+                <div class="modal-actions">
+                    <button type="button" id="btn-delete-template" class="btn-danger hidden">Supprimer</button>
+                    <button type="submit" class="btn-primary">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal for Day Details -->
+    <div class="modal-overlay hidden" id="modal-day-details">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="day-details-title">Gardes du jour</h3>
+                <button id="btn-close-day-details" class="btn-icon">✖️</button>
+            </div>
+            
+            <ul class="session-list" id="day-details-list" style="margin-bottom: 20px;">
+                <!-- Sessions for the day injected here -->
+            </ul>
+            
+            <button id="btn-add-day-session" class="btn-primary">Ajouter une garde ce jour</button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="app.js"></script>
+</body>
+</html>

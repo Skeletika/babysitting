@@ -1,0 +1,139 @@
+/* calendar.css — BabyCalc Calendar Styles */
+
+/* ─── Section wrapper ─────────────────────────────────────────────────────── */
+.calendar-section {
+    padding: 0 0 24px 0;
+}
+
+/* ─── Controls (prev / month title / next) ────────────────────────────────── */
+.calendar-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 16px 0 8px;
+    gap: 12px;
+}
+
+.month-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text-main);
+    text-align: center;
+    flex: 1;
+    margin: 0;
+}
+
+/* ─── Weekday header row ──────────────────────────────────────────────────── */
+.calendar-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    margin-bottom: 4px;
+}
+
+.calendar-weekdays span {
+    text-align: center;
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    padding: 4px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* ─── Grid ────────────────────────────────────────────────────────────────── */
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 3px;
+}
+
+/* ─── Day cell ────────────────────────────────────────────────────────────── */
+.calendar-day {
+    min-height: 90px;
+    background: var(--surface-color);
+    border-radius: 8px;
+    padding: 4px 2px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    transition: background 0.15s, transform 0.1s;
+    border: 1px solid #E5E7EB;
+    overflow: hidden;
+}
+
+.calendar-day:hover {
+    background: var(--primary-light);
+    transform: scale(1.04);
+    border-color: var(--primary);
+}
+
+.calendar-day.empty {
+    background: transparent;
+    border: none;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* ─── Day number ──────────────────────────────────────────────────────────── */
+.day-number {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-main);
+    line-height: 1.4;
+}
+
+/* ─── Today highlight ─────────────────────────────────────────────────────── */
+.calendar-day.today {
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+.calendar-day.today .day-number {
+    color: #ffffff;
+}
+
+.calendar-day.today:hover {
+    background: var(--primary-dark);
+    border-color: var(--primary-dark);
+}
+
+/* ─── Day with sessions ───────────────────────────────────────────────────── */
+.calendar-day.has-session:not(.today) {
+    background: var(--primary-light);
+    border-color: var(--primary);
+}
+
+.calendar-day.has-session:not(.today) .day-number {
+    color: var(--primary);
+}
+
+/* ─── Session badge (time label inside cell) ──────────────────────────────── */
+.session-badge {
+    font-size: 0.5rem;
+    font-weight: 700;
+    background: var(--primary);
+    color: #fff;
+    border-radius: 3px;
+    padding: 1px 3px;
+    width: 100%;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.5;
+}
+
+.calendar-day.today .session-badge {
+    background: rgba(255, 255, 255, 0.35);
+    color: #ffffff;
+}
+
+/* ─── Header actions ──────────────────────────────────────────────────────── */
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
