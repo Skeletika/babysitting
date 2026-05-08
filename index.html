@@ -59,9 +59,9 @@
         <section class="sessions-section" id="view-sessions">
             <div class="section-header">
                 <h3 class="section-title">Mes Gardes</h3>
-                <div>
-                    <button id="btn-toggle-select" class="btn-text" style="margin-right: 8px;">Sélection</button>
-                    <button id="btn-show-templates" class="btn-text">Modèles</button>
+                <div class="section-header-actions">
+                    <button id="btn-toggle-select" class="btn-pill btn-pill-outline"><span class="btn-pill-icon">☑️</span> Sélection</button>
+                    <button id="btn-show-templates" class="btn-pill"><span class="btn-pill-icon">📋</span> Modèles</button>
                 </div>
             </div>
             
@@ -79,9 +79,9 @@
         <section class="calendar-section hidden" id="calendar-section">
             <div class="section-header">
                 <h3 class="section-title">Calendrier</h3>
-                <div>
-                    <button id="btn-toggle-calendar-view" class="btn-text" style="margin-right: 8px;">Vue d'ensemble</button>
-                    <button id="btn-back-to-sessions" class="btn-text">Retour</button>
+                <div class="section-header-actions">
+                    <button id="btn-toggle-calendar-view" class="btn-pill"><span class="btn-pill-icon">📊</span> Vue d'ensemble</button>
+                    <button id="btn-back-to-sessions" class="btn-pill btn-pill-outline"><span class="btn-pill-icon">←</span> Retour</button>
                 </div>
             </div>
             
@@ -122,7 +122,7 @@
         <section class="templates-section hidden" id="view-templates">
             <div class="section-header">
                 <h3 class="section-title">Modèles de Garde</h3>
-                <button id="btn-back-sessions" class="btn-text">Retour</button>
+                <button id="btn-back-sessions" class="btn-pill btn-pill-outline"><span class="btn-pill-icon">←</span> Retour</button>
             </div>
             
             <ul class="template-list" id="template-list">
@@ -136,7 +136,7 @@
         <section class="payslip-section hidden" id="view-payslip">
             <div class="section-header">
                 <h3 class="section-title">Fiche de Paie</h3>
-                <button id="btn-back-from-payslip" class="btn-text">Retour</button>
+                <button id="btn-back-from-payslip" class="btn-pill btn-pill-outline"><span class="btn-pill-icon">←</span> Retour</button>
             </div>
             
             <div id="payslip-content" style="background: var(--surface-color); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-sm); font-size: 0.95rem; line-height: 1.6;">
@@ -152,27 +152,58 @@
             </div>
             
             <form id="settings-form" class="settings-form">
+                <h4 class="settings-subtitle">💰 Taux horaires brut</h4>
                 <div class="form-group">
-                    <label for="base-rate">Taux horaire de base (€/h)</label>
-                    <input type="number" id="base-rate" name="base-rate" step="0.1" inputmode="decimal" required>
+                    <label for="base-rate">Taux horaire brut 1-3 enfants (€/h)</label>
+                    <input type="number" id="base-rate" name="base-rate" step="0.01" inputmode="decimal" required>
                 </div>
                 
                 <div class="form-group">
-                    <label for="night-rate-type">Majoration de nuit (21h-6h)</label>
-                    <select id="night-rate-type" name="night-rate-type">
-                        <option value="fixed">Taux fixe (€/h)</option>
-                        <option value="percentage">Pourcentage (+%)</option>
-                    </select>
+                    <label for="multi-child-rate">Taux horaire brut 4+ enfants (€/h)</label>
+                    <input type="number" id="multi-child-rate" name="multi-child-rate" step="0.01" inputmode="decimal" required>
+                </div>
+
+                <div class="settings-separator"></div>
+                <h4 class="settings-subtitle">🌙 Heures de nuit</h4>
+                
+                <div class="form-group form-group-row">
+                    <div class="form-col">
+                        <label for="night-start-hour">Début nuit (heure)</label>
+                        <input type="number" id="night-start-hour" name="night-start-hour" min="0" max="23" step="1" inputmode="numeric" required>
+                    </div>
+                    <div class="form-col">
+                        <label for="night-end-hour">Fin nuit (heure)</label>
+                        <input type="number" id="night-end-hour" name="night-end-hour" min="0" max="23" step="1" inputmode="numeric" required>
+                    </div>
+                </div>
+
+                <div class="settings-separator"></div>
+                <h4 class="settings-subtitle">📅 Majorations</h4>
+                
+                <div class="form-group">
+                    <label for="sunday-surcharge">Majoration dimanche (%)</label>
+                    <input type="number" id="sunday-surcharge" name="sunday-surcharge" step="1" inputmode="numeric" required>
+                    <div class="form-hint">Ex: 50 = +50% du taux horaire le dimanche</div>
                 </div>
                 
                 <div class="form-group">
-                    <label for="night-rate-value">Valeur majoration nuit</label>
-                    <input type="number" id="night-rate-value" name="night-rate-value" step="0.1" inputmode="decimal">
+                    <label for="holiday-surcharge">Majoration jours fériés (%)</label>
+                    <input type="number" id="holiday-surcharge" name="holiday-surcharge" step="1" inputmode="numeric" required>
+                    <div class="form-hint">Ex: 100 = +100% du taux horaire les jours fériés</div>
                 </div>
+
+                <div class="settings-separator"></div>
+                <h4 class="settings-subtitle">🚗 Frais & Conversion</h4>
                 
                 <div class="form-group">
                     <label for="km-rate">Indemnité kilométrique (€/km)</label>
-                    <input type="number" id="km-rate" name="km-rate" step="0.01" inputmode="decimal" value="0.45">
+                    <input type="number" id="km-rate" name="km-rate" step="0.01" inputmode="decimal">
+                </div>
+                
+                <div class="form-group">
+                    <label for="brut-to-net-ratio">Ratio brut → net</label>
+                    <input type="number" id="brut-to-net-ratio" name="brut-to-net-ratio" step="0.0001" inputmode="decimal" required>
+                    <div class="form-hint">Ex: 0.7812 signifie que le net = 78.12% du brut</div>
                 </div>
                 
                 <button type="submit" class="btn-primary">Enregistrer</button>
@@ -257,6 +288,20 @@
                 <div class="form-group">
                     <label for="session-bonus">Bonus exceptionnel (€) (optionnel)</label>
                     <input type="number" id="session-bonus" name="session-bonus" step="0.1" inputmode="decimal">
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-label" for="session-multi-children">
+                        <input type="checkbox" id="session-multi-children" name="session-multi-children">
+                        <span class="checkbox-custom"></span>
+                        <span class="checkbox-text">👶 4 enfants ou plus à garder</span>
+                    </label>
+                    <div class="form-hint" id="multi-child-hint" style="display:none;">Majoration appliquée sur le taux horaire.</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="session-notes">📝 Notes (adresse, infos pratiques…)</label>
+                    <textarea id="session-notes" name="session-notes" rows="3" placeholder="Ex: 12 rue des Lilas, code 1234, allergie gluten, doudou bleu dans le sac..."></textarea>
                 </div>
                 
                 <div class="modal-actions">

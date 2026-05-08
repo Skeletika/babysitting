@@ -4,12 +4,15 @@
 let sessions = [];
 let templates = [];
 let settings = {
-    baseRate: 10,
-    nightRateType: 'fixed', // 'fixed' | 'percentage'
-    nightRateValue: 12,
-    kmRate: 0.45
+    baseRate: 12.14,          // Taux horaire brut 1-3 enfants
+    multiChildRate: 13.35,    // Taux horaire brut 4+ enfants
+    nightStartHour: 22,       // Début heures de nuit
+    nightEndHour: 7,          // Fin heures de nuit
+    sundaySurcharge: 50,      // % majoration dimanche
+    holidaySurcharge: 100,    // % majoration jours fériés
+    kmRate: 0.45,
+    brutToNetRatio: 0.7812    // Ratio conversion brut -> net
 };
-
 // ─── Persistence ──────────────────────────────────────────────────────────────
 const STORAGE_KEY = 'babycalc_data';
 
@@ -268,6 +271,15 @@ function setupEventListeners() {
         elPaidHours.value = currentCalculatedHours;
     });
     elPaidHours.addEventListener('input', () => { isManualOverride = true; });
+
+    // Multi-children checkbox hint toggle
+    const multiChildCheckbox = document.getElementById('session-multi-children');
+    const multiChildHint = document.getElementById('multi-child-hint');
+    if (multiChildCheckbox && multiChildHint) {
+        multiChildCheckbox.addEventListener('change', () => {
+            multiChildHint.style.display = multiChildCheckbox.checked ? 'block' : 'none';
+        });
+    }
 }
 
 // ─── View Management ──────────────────────────────────────────────────────────
@@ -307,6 +319,10 @@ function openModal(session = null, prefillDate = null) {
     isManualOverride = false;
     const multiDaysGroup = document.getElementById('group-multi-days');
 
+    const multiChildCheckbox = document.getElementById('session-multi-children');
+    const multiChildHint = document.getElementById('multi-child-hint');
+    const notesField = document.getElementById('session-notes');
+
     if (session && session.id) {
         // Edit mode
         if (multiDaysGroup) multiDaysGroup.classList.add('hidden');
@@ -317,6 +333,9 @@ function openModal(session = null, prefillDate = null) {
         elEnd.value = session.endTime;
         document.getElementById('session-km').value = session.km || '';
         document.getElementById('session-bonus').value = session.bonus || '';
+        if (multiChildCheckbox) multiChildCheckbox.checked = session.multiChildren || false;
+        if (multiChildHint) multiChildHint.style.display = session.multiChildren ? 'block' : 'none';
+        if (notesField) notesField.value = session.notes || '';
         isManualOverride = session.isManualOverride || false;
         updateCalculatedHoursUI();
         if (session.paidHours !== undefined) elPaidHours.value = session.paidHours;
@@ -328,6 +347,9 @@ function openModal(session = null, prefillDate = null) {
         document.getElementById('session-id').value = '';
         document.getElementById('session-date').valueAsDate = new Date();
         if (prefillDate) document.getElementById('session-date').value = prefillDate;
+        if (multiChildCheckbox) multiChildCheckbox.checked = false;
+        if (multiChildHint) multiChildHint.style.display = 'none';
+        if (notesField) notesField.value = '';
         updateCalculatedHoursUI();
         btnDeleteSession.classList.add('hidden');
         document.querySelector('#modal-session .modal-title').textContent = 'Nouvelle garde';
@@ -346,6 +368,9 @@ function handleSessionSubmit(e) {
     const multiDaysInput = document.getElementById('session-multi-days');
     const multiDaysStr = multiDaysInput ? multiDaysInput.value.trim() : '';
 
+    const multiChildCheckbox = document.getElementById('session-multi-children');
+    const notesField = document.getElementById('session-notes');
+
     const baseData = {
         name: document.getElementById('session-name').value,
         date: document.getElementById('session-date').value,
@@ -354,7 +379,9 @@ function handleSessionSubmit(e) {
         paidHours: parseInt(elPaidHours.value) || 0,
         isManualOverride: isManualOverride,
         km: parseFloat(document.getElementById('session-km').value) || 0,
-        bonus: parseFloat(document.getElementById('session-bonus').value) || 0
+        bonus: parseFloat(document.getElementById('session-bonus').value) || 0,
+        multiChildren: multiChildCheckbox ? multiChildCheckbox.checked : false,
+        notes: notesField ? notesField.value.trim() : ''
     };
 
     if (id) {
@@ -403,10 +430,10 @@ function toggleSelectionMode() {
     if (!isSelectionMode) {
         selectedSessionIds.clear();
         bulkActionBar.classList.add('hidden');
-        btnToggleSelect.textContent = 'Sélection';
+        btnToggleSelect.innerHTML = '<span class="btn-pill-icon">☑️</span> Sélection';
     } else {
         bulkActionBar.classList.remove('hidden');
-        btnToggleSelect.textContent = 'Annuler sélection';
+        btnToggleSelect.innerHTML = '<span class="btn-pill-icon">✖️</span> Annuler';
         updateSelectedCount();
     }
     renderSessions();
@@ -472,6 +499,32 @@ function closeDayDetailsModal() {
     dayDetailsModal.classList.add('hidden');
 }
 
+// ─── French Public Holidays ───────────────────────────────────────────────────
+function getEasterDate(year) {
+    const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+    const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month, day);
+}
+
+function getFrenchHolidays(year) {
+    const easter = getEasterDate(year);
+    const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r; };
+    const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return new Set([
+        `${year}-01-01`, `${year}-05-01`, `${year}-05-08`, `${year}-07-14`,
+        `${year}-08-15`, `${year}-11-01`, `${year}-11-11`, `${year}-12-25`,
+        fmt(addDays(easter, 1)),   // Lundi de Pâques
+        fmt(addDays(easter, 39)),  // Ascension
+        fmt(addDays(easter, 50))   // Lundi de Pentecôte
+    ]);
+}
+
 // ─── Earnings Calculation ─────────────────────────────────────────────────────
 function calculateSessionEarnings(session) {
     const start = new Date(`${session.date}T${session.startTime}`);
@@ -482,11 +535,14 @@ function calculateSessionEarnings(session) {
     let exactNormalHours = 0;
     let exactNightHours = 0;
 
-    // Minute-by-minute split between normal (6h–21h) and night (21h–6h)
+    const nightStart = settings.nightStartHour || 22;
+    const nightEnd = settings.nightEndHour || 7;
+
+    // Minute-by-minute split between normal and night
     let cur = new Date(start);
     while (cur < end) {
         const h = cur.getHours();
-        if (h >= 21 || h < 6) exactNightHours += 1 / 60;
+        if (h >= nightStart || h < nightEnd) exactNightHours += 1 / 60;
         else exactNormalHours += 1 / 60;
         cur.setMinutes(cur.getMinutes() + 1);
     }
@@ -503,21 +559,36 @@ function calculateSessionEarnings(session) {
         paidNightHours = exactNightHours * ratio;
     }
 
-    let nightRate = settings.baseRate;
-    if (settings.nightRateType === 'fixed')
-        nightRate = settings.nightRateValue;
-    else if (settings.nightRateType === 'percentage')
-        nightRate = settings.baseRate * (1 + settings.nightRateValue / 100);
+    // Base rate depends on 4+ children
+    const baseRate = session.multiChildren ? (settings.multiChildRate || 13.35) : (settings.baseRate || 12.14);
 
-    const normalEarnings = paidNormalHours * settings.baseRate;
-    const nightEarnings = paidNightHours * nightRate;
+    // Detect Sunday and holidays
+    const dateObj = new Date(session.date + 'T00:00:00');
+    const isSunday = dateObj.getDay() === 0;
+    const holidays = getFrenchHolidays(dateObj.getFullYear());
+    const isHoliday = holidays.has(session.date);
+
+    // Surcharge multiplier
+    let surchargePercent = 0;
+    if (isHoliday) surchargePercent = settings.holidaySurcharge || 100;
+    else if (isSunday) surchargePercent = settings.sundaySurcharge || 50;
+    const surchargeMultiplier = 1 + surchargePercent / 100;
+
+    // Apply surcharge to base rate (for both normal and night hours)
+    const effectiveRate = baseRate * surchargeMultiplier;
+
+    const normalEarnings = paidNormalHours * effectiveRate;
+    const nightEarnings = paidNightHours * effectiveRate;
     const kmEarnings = (session.km || 0) * settings.kmRate;
     const bonus = session.bonus || 0;
-    const earnings = normalEarnings + nightEarnings + kmEarnings + bonus;
+    const earningsBrut = normalEarnings + nightEarnings + kmEarnings + bonus;
+    const earningsNet = earningsBrut * (settings.brutToNetRatio || 0.7812);
 
     return {
         totalHours: paidHours, exactTotalHours, normalHours: paidNormalHours,
-        nightHours: paidNightHours, normalEarnings, nightEarnings, kmEarnings, bonus, earnings
+        nightHours: paidNightHours, normalEarnings, nightEarnings, kmEarnings, bonus,
+        earnings: earningsBrut, earningsBrut, earningsNet,
+        baseRate, effectiveRate, isSunday, isHoliday, surchargePercent
     };
 }
 
@@ -545,6 +616,12 @@ function renderSessions() {
         if (session.km > 0) details.push(`${session.km}km`);
         if (session.bonus > 0) details.push(`+${session.bonus}€ bonus`);
 
+        let badges = '';
+        if (session.multiChildren) badges += '<span class="session-multi-child-badge">👶 4+ enfants</span> ';
+        if (stats.isSunday) badges += '<span class="session-multi-child-badge" style="background:#DBEAFE;color:#1E40AF;">📅 Dim +' + stats.surchargePercent + '%</span> ';
+        if (stats.isHoliday) badges += '<span class="session-multi-child-badge" style="background:#FCE7F3;color:#9D174D;">🎉 Férié +' + stats.surchargePercent + '%</span> ';
+        if (session.notes) badges += '<span class="session-notes-badge">📝 Note</span>';
+
         let checkboxHtml = '';
         if (isSelectionMode) {
             const isChecked = selectedSessionIds.has(session.id) ? 'checked' : '';
@@ -564,14 +641,16 @@ function renderSessions() {
                 <span class="session-name" style="color: ${childColorDark}">${session.name}</span>
                 <span class="session-date">${dateStr}</span>
                 <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">${details.join(' • ')}</div>
+                ${badges ? '<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">' + badges + '</div>' : ''}
             </div>
             <div class="session-time" ${isSelectionMode ? 'style="pointer-events:none;"' : ''}>
                 <span class="session-hours">${session.startTime} – ${session.endTime}</span>
                 <span class="session-duration">${formatHours(stats.totalHours)}</span>
             </div>
             <div class="session-earnings" ${isSelectionMode ? 'style="pointer-events:none;"' : ''}>
-                <span class="session-cost">${stats.earnings.toFixed(2)}€</span>
-                <button class="btn-text" onclick="editSession('${session.id}')" style="font-size:0.8rem;margin-top:4px;display:block;text-align:right;">✏️</button>
+                <span class="session-cost">${stats.earningsBrut.toFixed(2)}€</span>
+                <span style="font-size:0.7rem;color:var(--text-muted);display:block;text-align:right;">net: ${stats.earningsNet.toFixed(2)}€</span>
+                <button class="btn-text" onclick="editSession('${session.id}')" style="font-size:0.8rem;margin-top:2px;display:block;text-align:right;">✏️</button>
             </div>`;
         sessionList.appendChild(li);
     });
@@ -586,12 +665,13 @@ function updateTotals() {
         return d.getMonth() === curMonth && d.getFullYear() === curYear;
     });
 
-    let totalSalary = 0, totalHours = 0, totalKm = 0;
+    let totalBrut = 0, totalNet = 0, totalHours = 0, totalKm = 0;
     let sumNormal = 0, sumNight = 0, sumKm = 0, sumBonus = 0;
 
     monthSessions.forEach(s => {
         const st = calculateSessionEarnings(s);
-        totalSalary += st.earnings;
+        totalBrut += st.earningsBrut;
+        totalNet += st.earningsNet;
         totalHours += st.totalHours;
         totalKm += s.km || 0;
         sumNormal += st.normalEarnings;
@@ -602,32 +682,39 @@ function updateTotals() {
 
     const monthName = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
     salaryMonthTitle.textContent = `Salaire de ${monthName.charAt(0).toUpperCase() + monthName.slice(1)}`;
-    totalSalaryEl.textContent = totalSalary.toFixed(2);
+    totalSalaryEl.textContent = totalBrut.toFixed(2);
     totalHoursEl.textContent = formatHours(totalHours);
     totalKmEl.textContent = `${totalKm} km`;
 
     const parts = [];
-    if (sumNormal > 0) parts.push(`Std: ${sumNormal.toFixed(2)}€`);
-    if (sumNight > 0) parts.push(`Nuit: ${sumNight.toFixed(2)}€`);
+    parts.push(`Brut: ${totalBrut.toFixed(2)}€`);
+    parts.push(`Net: ${totalNet.toFixed(2)}€`);
     if (sumKm > 0) parts.push(`Km: ${sumKm.toFixed(2)}€`);
-    if (sumBonus > 0) parts.push(`Bonus: ${sumBonus.toFixed(2)}€`);
     totalBreakdownEl.innerHTML = parts.join(' &nbsp;|&nbsp; ');
 }
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
 function populateSettingsForm() {
     document.getElementById('base-rate').value = settings.baseRate;
-    document.getElementById('night-rate-type').value = settings.nightRateType;
-    document.getElementById('night-rate-value').value = settings.nightRateValue;
+    document.getElementById('multi-child-rate').value = settings.multiChildRate || 13.35;
+    document.getElementById('night-start-hour').value = settings.nightStartHour || 22;
+    document.getElementById('night-end-hour').value = settings.nightEndHour || 7;
+    document.getElementById('sunday-surcharge').value = settings.sundaySurcharge || 50;
+    document.getElementById('holiday-surcharge').value = settings.holidaySurcharge || 100;
     document.getElementById('km-rate').value = settings.kmRate;
+    document.getElementById('brut-to-net-ratio').value = settings.brutToNetRatio || 0.7812;
 }
 
 function handleSettingsSubmit(e) {
     e.preventDefault();
-    settings.baseRate = parseFloat(document.getElementById('base-rate').value) || 0;
-    settings.nightRateType = document.getElementById('night-rate-type').value;
-    settings.nightRateValue = parseFloat(document.getElementById('night-rate-value').value) || 0;
-    settings.kmRate = parseFloat(document.getElementById('km-rate').value) || 0;
+    settings.baseRate = parseFloat(document.getElementById('base-rate').value) || 12.14;
+    settings.multiChildRate = parseFloat(document.getElementById('multi-child-rate').value) || 13.35;
+    settings.nightStartHour = parseInt(document.getElementById('night-start-hour').value) || 22;
+    settings.nightEndHour = parseInt(document.getElementById('night-end-hour').value) || 7;
+    settings.sundaySurcharge = parseFloat(document.getElementById('sunday-surcharge').value) || 50;
+    settings.holidaySurcharge = parseFloat(document.getElementById('holiday-surcharge').value) || 100;
+    settings.kmRate = parseFloat(document.getElementById('km-rate').value) || 0.45;
+    settings.brutToNetRatio = parseFloat(document.getElementById('brut-to-net-ratio').value) || 0.7812;
     saveData();
     switchView('sessions');
     updateDashboard();
@@ -637,14 +724,14 @@ function handleSettingsSubmit(e) {
 function toggleCalendarView() {
     if (calendarMode === 'day') {
         calendarMode = 'month';
-        btnToggleCalendarView.textContent = 'Vue jour';
+        btnToggleCalendarView.innerHTML = '<span class="btn-pill-icon">📅</span> Vue jour';
         calendarMonthControls.classList.remove('hidden');
         calendarMonthView.classList.remove('hidden');
         calendarDayControls.classList.add('hidden');
         calendarDayView.classList.add('hidden');
     } else {
         calendarMode = 'day';
-        btnToggleCalendarView.textContent = "Vue d'ensemble";
+        btnToggleCalendarView.innerHTML = '<span class="btn-pill-icon">📊</span> Vue d\'ensemble';
         calendarMonthControls.classList.add('hidden');
         calendarMonthView.classList.add('hidden');
         calendarDayControls.classList.remove('hidden');
@@ -747,7 +834,7 @@ function renderMonthView() {
             // When clicking a day in month view, switch to day view for that day
             calendarDayCurrent = new Date(year, month, d);
             calendarMode = 'day';
-            btnToggleCalendarView.textContent = "Vue d'ensemble";
+            btnToggleCalendarView.innerHTML = '<span class="btn-pill-icon">📊</span> Vue d\'ensemble';
             calendarMonthControls.classList.add('hidden');
             calendarMonthView.classList.add('hidden');
             calendarDayControls.classList.remove('hidden');
@@ -927,7 +1014,7 @@ function renderPayslip() {
     monthSessions.sort((a, b) => new Date(a.date) - new Date(b.date) || a.startTime.localeCompare(b.startTime));
 
     let tNormal = 0, tNight = 0, tKm = 0, tBonus = 0;
-    let earnNormal = 0, earnNight = 0, earnKm = 0, earnTotal = 0;
+    let earnNormal = 0, earnNight = 0, earnKm = 0, earnTotalBrut = 0, earnTotalNet = 0;
 
     const detailsHTML = monthSessions.map(s => {
         const stats = calculateSessionEarnings(s);
@@ -938,19 +1025,26 @@ function renderPayslip() {
         earnNormal += stats.normalEarnings;
         earnNight += stats.nightEarnings;
         earnKm += stats.kmEarnings;
-        earnTotal += stats.earnings;
+        earnTotalBrut += stats.earningsBrut;
+        earnTotalNet += stats.earningsNet;
 
         const dateObj = new Date(s.date);
         const dateStr = dateObj.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
 
+        let tagHtml = '';
+        if (s.multiChildren) tagHtml += '<span style="font-size:0.7rem;background:#FEF3C7;color:#92400E;padding:1px 6px;border-radius:8px;margin-left:4px;">4+</span>';
+        if (stats.isSunday) tagHtml += '<span style="font-size:0.7rem;background:#DBEAFE;color:#1E40AF;padding:1px 6px;border-radius:8px;margin-left:4px;">Dim</span>';
+        if (stats.isHoliday) tagHtml += '<span style="font-size:0.7rem;background:#FCE7F3;color:#9D174D;padding:1px 6px;border-radius:8px;margin-left:4px;">Férié</span>';
+
         return `
         <div style="border-bottom: 1px solid var(--border-color); padding: 12px 0; display:flex; justify-content:space-between; align-items: center;">
             <div>
-                <strong style="color: var(--primary-dark);">${dateStr} - ${s.name}</strong><br>
-                <span style="font-size:0.85rem;color:var(--text-muted);">${s.startTime}–${s.endTime} (${formatHours(stats.totalHours)})</span>
+                <strong style="color: var(--primary-dark);">${dateStr} - ${s.name}</strong>${tagHtml}<br>
+                <span style="font-size:0.85rem;color:var(--text-muted);">${s.startTime}–${s.endTime} (${formatHours(stats.totalHours)}) — ${stats.baseRate.toFixed(2)}€/h${stats.surchargePercent > 0 ? ' +' + stats.surchargePercent + '%' : ''}</span>
             </div>
-            <div style="text-align:right; font-weight:600; font-size: 1.05rem;">
-                ${stats.earnings.toFixed(2)}€
+            <div style="text-align:right;">
+                <div style="font-weight:600; font-size: 1.05rem;">${stats.earningsBrut.toFixed(2)}€</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">net: ${stats.earningsNet.toFixed(2)}€</div>
             </div>
         </div>`;
     }).join('');
@@ -960,10 +1054,10 @@ function renderPayslip() {
         
         <div style="display:grid; grid-template-columns: 1fr auto auto; gap: 8px 16px; margin-bottom: 32px; font-size: 0.95rem;">
             <div style="color:var(--text-muted);">Heures Normales</div>
-            <div style="text-align:right; color:var(--text-muted);">${formatHours(tNormal)} x ${settings.baseRate}€</div>
+            <div style="text-align:right; color:var(--text-muted);">${formatHours(tNormal)}</div>
             <div style="text-align:right;font-weight:600;">${earnNormal.toFixed(2)}€</div>
             
-            <div style="color:var(--text-muted);">Heures de Nuit</div>
+            <div style="color:var(--text-muted);">Heures de Nuit (${settings.nightStartHour}h-${settings.nightEndHour}h)</div>
             <div style="text-align:right; color:var(--text-muted);">${formatHours(tNight)}</div>
             <div style="text-align:right;font-weight:600;">${earnNight.toFixed(2)}€</div>
             
@@ -977,9 +1071,13 @@ function renderPayslip() {
             
             <div style="grid-column: 1 / -1; height: 1px; background: var(--border-color); margin: 8px 0;"></div>
             
-            <div style="font-weight:700; font-size:1.15rem; color:var(--text-main);">TOTAL NET</div>
+            <div style="font-weight:700; font-size:1.15rem; color:var(--text-main);">TOTAL BRUT</div>
             <div></div>
-            <div style="text-align:right; font-weight:800; font-size:1.25rem; color:var(--primary);">${earnTotal.toFixed(2)}€</div>
+            <div style="text-align:right; font-weight:800; font-size:1.25rem; color:var(--secondary);">${earnTotalBrut.toFixed(2)}€</div>
+            
+            <div style="font-weight:700; font-size:1.15rem; color:var(--text-main);">TOTAL NET</div>
+            <div style="text-align:right; color:var(--text-muted); font-size:0.8rem;">x ${settings.brutToNetRatio}</div>
+            <div style="text-align:right; font-weight:800; font-size:1.25rem; color:var(--primary);">${earnTotalNet.toFixed(2)}€</div>
         </div>
 
         <h4 style="margin-bottom:12px; color:var(--primary-dark); text-transform:uppercase; letter-spacing:1px; font-size:0.85rem;">Détail par garde</h4>

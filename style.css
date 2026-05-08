@@ -488,6 +488,166 @@ select:focus {
     margin-top: 32px;
 }
 
+/* Pill Buttons */
+.btn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: var(--radius-full);
+    font-size: 0.82rem;
+    font-weight: 600;
+    font-family: inherit;
+    border: none;
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    color: white;
+    box-shadow: 0 2px 8px rgba(21, 94, 69, 0.25);
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+    white-space: nowrap;
+}
+
+.btn-pill:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(21, 94, 69, 0.35);
+}
+
+.btn-pill:active {
+    transform: scale(0.96);
+    box-shadow: 0 1px 4px rgba(21, 94, 69, 0.2);
+}
+
+.btn-pill-outline {
+    background: var(--surface-color);
+    color: var(--primary);
+    border: 1.5px solid var(--primary);
+    box-shadow: 0 1px 4px rgba(21, 94, 69, 0.1);
+}
+
+.btn-pill-outline:hover {
+    background: var(--primary-light);
+    box-shadow: 0 3px 10px rgba(21, 94, 69, 0.15);
+}
+
+.btn-pill-icon {
+    font-size: 0.95rem;
+    line-height: 1;
+}
+
+.section-header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+/* Custom Checkbox */
+.checkbox-label {
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    padding: 14px 16px;
+    background: linear-gradient(135deg, #FFF7ED, #FEF3C7);
+    border: 1.5px solid #FBBF24;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
+    margin-bottom: 0;
+    font-size: 1rem;
+}
+
+.checkbox-label:hover {
+    border-color: #F59E0B;
+    box-shadow: 0 2px 8px rgba(251, 191, 36, 0.25);
+}
+
+.checkbox-label input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    accent-color: #F59E0B;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.checkbox-text {
+    font-weight: 600;
+    color: #92400E;
+    font-size: 0.92rem;
+}
+
+/* Textarea */
+textarea {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #E5E7EB;
+    border-radius: var(--radius-md);
+    font-size: 0.95rem;
+    font-family: inherit;
+    background-color: #F9FAFB;
+    resize: vertical;
+    min-height: 80px;
+    line-height: 1.5;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-light);
+    background-color: var(--surface-color);
+}
+
+textarea::placeholder {
+    color: #9CA3AF;
+    font-style: italic;
+}
+
+/* Settings extras */
+.settings-separator {
+    height: 1px;
+    background: var(--border-color, #E5E7EB);
+    margin: 24px 0 20px;
+}
+
+.settings-subtitle {
+    font-size: 1rem;
+    color: var(--primary-dark);
+    margin-bottom: 16px;
+    font-weight: 600;
+}
+
+.form-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 6px;
+    line-height: 1.4;
+}
+
+/* Notes badge on session cards */
+.session-notes-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    color: #6B7280;
+    background: #F3F4F6;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    margin-top: 4px;
+}
+
+.session-multi-child-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    color: #92400E;
+    background: #FEF3C7;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    margin-top: 4px;
+}
+
 /* Empty State */
 .empty-state {
     text-align: center;
