@@ -11,7 +11,7 @@ let settings = {
     sundaySurcharge: 50,      // % majoration dimanche
     holidaySurcharge: 100,    // % majoration jours fériés
     kmRate: 0.45,
-    brutToNetRatio: 0.7812    // Ratio conversion brut -> net
+    brutToNetRatio: 0.792    // Ratio conversion brut -> net
 };
 // ─── Persistence ──────────────────────────────────────────────────────────────
 const STORAGE_KEY = 'babycalc_data';
@@ -280,6 +280,35 @@ function setupEventListeners() {
             multiChildHint.style.display = multiChildCheckbox.checked ? 'block' : 'none';
         });
     }
+
+    // Date Mode Toggle (Single vs Multi)
+    const modeRadios = document.querySelectorAll('input[name="date-mode"]');
+    const groupSingle = document.getElementById('group-single-date');
+    const groupMulti = document.getElementById('group-multi-days');
+    modeRadios.forEach(radio => {
+        radio.addEventListener('change', (e) => {
+            if (e.target.value === 'single') {
+                groupSingle.classList.remove('hidden');
+                groupMulti.classList.add('hidden');
+            } else {
+                groupSingle.classList.add('hidden');
+                groupMulti.classList.remove('hidden');
+            }
+        });
+    });
+
+    // Exceptional Surcharge Toggle
+    const surchargeCheckbox = document.getElementById('session-has-surcharge');
+    const surchargeGroup = document.getElementById('group-exceptional-surcharge');
+    if (surchargeCheckbox && surchargeGroup) {
+        surchargeCheckbox.addEventListener('change', () => {
+            if (surchargeCheckbox.checked) {
+                surchargeGroup.classList.remove('hidden');
+            } else {
+                surchargeGroup.classList.add('hidden');
+            }
+        });
+    }
 }
 
 // ─── View Management ──────────────────────────────────────────────────────────
@@ -317,15 +346,29 @@ function formatHours(decimal) {
 function openModal(session = null, prefillDate = null) {
     sessionForm.reset();
     isManualOverride = false;
-    const multiDaysGroup = document.getElementById('group-multi-days');
+    
+    const modeToggleGroup = document.getElementById('date-mode-toggle');
+    const groupSingle = document.getElementById('group-single-date');
+    const groupMulti = document.getElementById('group-multi-days');
+    
+    // Force Single mode by default
+    document.getElementById('mode-single').checked = true;
+    if (groupSingle) groupSingle.classList.remove('hidden');
+    if (groupMulti) groupMulti.classList.add('hidden');
 
     const multiChildCheckbox = document.getElementById('session-multi-children');
     const multiChildHint = document.getElementById('multi-child-hint');
     const notesField = document.getElementById('session-notes');
 
+    const surchargeCheckbox = document.getElementById('session-has-surcharge');
+    const surchargeGroup = document.getElementById('group-exceptional-surcharge');
+    const surchargePercentField = document.getElementById('session-surcharge-percent');
+    const surchargeStartField = document.getElementById('session-surcharge-start');
+    const surchargeEndField = document.getElementById('session-surcharge-end');
+
     if (session && session.id) {
         // Edit mode
-        if (multiDaysGroup) multiDaysGroup.classList.add('hidden');
+        if (modeToggleGroup) modeToggleGroup.classList.add('hidden');
         document.getElementById('session-id').value = session.id;
         document.getElementById('session-name').value = session.name;
         document.getElementById('session-date').value = session.date;
@@ -336,6 +379,16 @@ function openModal(session = null, prefillDate = null) {
         if (multiChildCheckbox) multiChildCheckbox.checked = session.multiChildren || false;
         if (multiChildHint) multiChildHint.style.display = session.multiChildren ? 'block' : 'none';
         if (notesField) notesField.value = session.notes || '';
+
+        if (surchargeCheckbox) {
+            surchargeCheckbox.checked = session.hasExceptionalSurcharge || false;
+            if (session.hasExceptionalSurcharge) surchargeGroup.classList.remove('hidden');
+            else surchargeGroup.classList.add('hidden');
+        }
+        if (surchargePercentField) surchargePercentField.value = session.exceptionalSurchargePercent || '';
+        if (surchargeStartField) surchargeStartField.value = session.exceptionalSurchargeStart || '';
+        if (surchargeEndField) surchargeEndField.value = session.exceptionalSurchargeEnd || '';
+
         isManualOverride = session.isManualOverride || false;
         updateCalculatedHoursUI();
         if (session.paidHours !== undefined) elPaidHours.value = session.paidHours;
@@ -343,13 +396,23 @@ function openModal(session = null, prefillDate = null) {
         document.querySelector('#modal-session .modal-title').textContent = 'Modifier garde';
     } else {
         // Add mode
-        if (multiDaysGroup) multiDaysGroup.classList.remove('hidden');
+        if (modeToggleGroup) modeToggleGroup.classList.remove('hidden');
         document.getElementById('session-id').value = '';
         document.getElementById('session-date').valueAsDate = new Date();
+        document.getElementById('session-month').value = new Date().toISOString().substring(0, 7);
         if (prefillDate) document.getElementById('session-date').value = prefillDate;
         if (multiChildCheckbox) multiChildCheckbox.checked = false;
         if (multiChildHint) multiChildHint.style.display = 'none';
         if (notesField) notesField.value = '';
+
+        if (surchargeCheckbox) {
+            surchargeCheckbox.checked = false;
+            surchargeGroup.classList.add('hidden');
+        }
+        if (surchargePercentField) surchargePercentField.value = '';
+        if (surchargeStartField) surchargeStartField.value = '';
+        if (surchargeEndField) surchargeEndField.value = '';
+
         updateCalculatedHoursUI();
         btnDeleteSession.classList.add('hidden');
         document.querySelector('#modal-session .modal-title').textContent = 'Nouvelle garde';
@@ -365,15 +428,22 @@ function closeModal() {
 function handleSessionSubmit(e) {
     e.preventDefault();
     const id = document.getElementById('session-id').value;
-    const multiDaysInput = document.getElementById('session-multi-days');
-    const multiDaysStr = multiDaysInput ? multiDaysInput.value.trim() : '';
+    
+    // Determine the active date mode (if adding new, check radio; if edit, it's always single)
+    let isMulti = false;
+    if (!id) {
+        const selectedRadio = document.querySelector('input[name="date-mode"]:checked');
+        if (selectedRadio && selectedRadio.value === 'multi') isMulti = true;
+    }
 
     const multiChildCheckbox = document.getElementById('session-multi-children');
     const notesField = document.getElementById('session-notes');
+    
+    const surchargeCheckbox = document.getElementById('session-has-surcharge');
+    const hasExceptionalSurcharge = surchargeCheckbox ? surchargeCheckbox.checked : false;
 
     const baseData = {
         name: document.getElementById('session-name').value,
-        date: document.getElementById('session-date').value,
         startTime: elStart.value,
         endTime: elEnd.value,
         paidHours: parseInt(elPaidHours.value) || 0,
@@ -381,28 +451,43 @@ function handleSessionSubmit(e) {
         km: parseFloat(document.getElementById('session-km').value) || 0,
         bonus: parseFloat(document.getElementById('session-bonus').value) || 0,
         multiChildren: multiChildCheckbox ? multiChildCheckbox.checked : false,
-        notes: notesField ? notesField.value.trim() : ''
+        notes: notesField ? notesField.value.trim() : '',
+        hasExceptionalSurcharge: hasExceptionalSurcharge,
+        exceptionalSurchargePercent: hasExceptionalSurcharge ? (parseFloat(document.getElementById('session-surcharge-percent').value) || 0) : 0,
+        exceptionalSurchargeStart: hasExceptionalSurcharge ? document.getElementById('session-surcharge-start').value : '',
+        exceptionalSurchargeEnd: hasExceptionalSurcharge ? document.getElementById('session-surcharge-end').value : ''
     };
 
     if (id) {
+        // Edit mode is always single date
+        baseData.date = document.getElementById('session-date').value;
         const idx = sessions.findIndex(s => s.id === id);
         if (idx !== -1) sessions[idx] = { ...baseData, id: id };
     } else {
-        if (multiDaysStr) {
-            const baseDateObj = new Date(baseData.date);
-            const year = baseDateObj.getFullYear();
-            const month = baseDateObj.getMonth();
-
-            const days = multiDaysStr.split(',').map(d => parseInt(d.trim())).filter(d => !isNaN(d) && d >= 1 && d <= 31);
-            if (days.length === 0) {
-                sessions.push({ ...baseData, id: Date.now().toString() });
-            } else {
-                days.forEach((day, i) => {
-                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                    sessions.push({ ...baseData, id: Date.now().toString() + '-' + i, date: dateStr });
-                });
+        if (isMulti) {
+            const multiMonthInput = document.getElementById('session-month').value;
+            const multiDaysInput = document.getElementById('session-multi-days');
+            const multiDaysStr = multiDaysInput ? multiDaysInput.value.trim() : '';
+            
+            if (!multiMonthInput || !multiDaysStr) {
+                alert('Veuillez remplir le mois et les jours pour la création multiple.');
+                return;
             }
+            
+            const [year, month] = multiMonthInput.split('-');
+            const days = multiDaysStr.split(',').map(d => parseInt(d.trim())).filter(d => !isNaN(d) && d >= 1 && d <= 31);
+            
+            if (days.length === 0) {
+                alert('Aucun jour valide détecté.');
+                return;
+            }
+            
+            days.forEach((day, i) => {
+                const dateStr = `${year}-${month}-${String(day).padStart(2, '0')}`;
+                sessions.push({ ...baseData, id: Date.now().toString() + '-' + i, date: dateStr });
+            });
         } else {
+            baseData.date = document.getElementById('session-date').value;
             sessions.push({ ...baseData, id: Date.now().toString() });
         }
     }
@@ -532,33 +617,7 @@ function calculateSessionEarnings(session) {
     if (end < start) end.setDate(end.getDate() + 1);
 
     const exactTotalHours = (end - start) / (1000 * 60 * 60);
-    let exactNormalHours = 0;
-    let exactNightHours = 0;
-
-    const nightStart = settings.nightStartHour || 22;
-    const nightEnd = settings.nightEndHour || 7;
-
-    // Minute-by-minute split between normal and night
-    let cur = new Date(start);
-    while (cur < end) {
-        const h = cur.getHours();
-        if (h >= nightStart || h < nightEnd) exactNightHours += 1 / 60;
-        else exactNormalHours += 1 / 60;
-        cur.setMinutes(cur.getMinutes() + 1);
-    }
-
-    let paidHours = session.paidHours !== undefined
-        ? session.paidHours
-        : (exactTotalHours > 0 ? Math.ceil(exactTotalHours) : 0);
-
-    let paidNormalHours = 0;
-    let paidNightHours = 0;
-    if (exactTotalHours > 0) {
-        const ratio = paidHours / exactTotalHours;
-        paidNormalHours = exactNormalHours * ratio;
-        paidNightHours = exactNightHours * ratio;
-    }
-
+    
     // Base rate depends on 4+ children
     const baseRate = session.multiChildren ? (settings.multiChildRate || 13.35) : (settings.baseRate || 12.14);
 
@@ -568,17 +627,76 @@ function calculateSessionEarnings(session) {
     const holidays = getFrenchHolidays(dateObj.getFullYear());
     const isHoliday = holidays.has(session.date);
 
-    // Surcharge multiplier
-    let surchargePercent = 0;
-    if (isHoliday) surchargePercent = settings.holidaySurcharge || 100;
-    else if (isSunday) surchargePercent = settings.sundaySurcharge || 50;
-    const surchargeMultiplier = 1 + surchargePercent / 100;
+    // Default Surcharge (Sunday / Holiday)
+    let baseSurchargePercent = 0;
+    if (isHoliday) baseSurchargePercent = settings.holidaySurcharge || 100;
+    else if (isSunday) baseSurchargePercent = settings.sundaySurcharge || 50;
+    const effectiveRate = baseRate * (1 + baseSurchargePercent / 100);
 
-    // Apply surcharge to base rate (for both normal and night hours)
-    const effectiveRate = baseRate * surchargeMultiplier;
+    const nightStart = settings.nightStartHour || 22;
+    const nightEnd = settings.nightEndHour || 7;
 
-    const normalEarnings = paidNormalHours * effectiveRate;
-    const nightEarnings = paidNightHours * effectiveRate;
+    let exactNormalHours = 0;
+    let exactNightHours = 0;
+    let exactNormalEarnings = 0;
+    let exactNightEarnings = 0;
+
+    // Minute-by-minute evaluation
+    let cur = new Date(start);
+    while (cur < end) {
+        const h = cur.getHours();
+        const isNight = h >= nightStart || h < nightEnd;
+        
+        let minutePercent = baseSurchargePercent;
+
+        if (session.hasExceptionalSurcharge && session.exceptionalSurchargePercent > 0) {
+            let isExceptional = true;
+            if (session.exceptionalSurchargeStart && session.exceptionalSurchargeEnd) {
+                const excStartStr = session.exceptionalSurchargeStart;
+                const excEndStr = session.exceptionalSurchargeEnd;
+                let excStart = new Date(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}T${excStartStr}`);
+                let excEnd = new Date(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}T${excEndStr}`);
+                
+                if (excEnd < excStart) {
+                    isExceptional = (cur >= excStart || cur < excEnd);
+                } else {
+                    isExceptional = (cur >= excStart && cur < excEnd);
+                }
+            }
+            if (isExceptional) {
+                minutePercent += session.exceptionalSurchargePercent;
+            }
+        }
+
+        const minuteRate = baseRate * (1 + minutePercent / 100);
+
+        if (isNight) {
+            exactNightHours += 1 / 60;
+            exactNightEarnings += minuteRate / 60;
+        } else {
+            exactNormalHours += 1 / 60;
+            exactNormalEarnings += minuteRate / 60;
+        }
+        cur.setMinutes(cur.getMinutes() + 1);
+    }
+
+    let paidHours = session.paidHours !== undefined
+        ? session.paidHours
+        : (exactTotalHours > 0 ? Math.ceil(exactTotalHours) : 0);
+
+    let paidNormalHours = exactNormalHours;
+    let paidNightHours = exactNightHours;
+    let normalEarnings = exactNormalEarnings;
+    let nightEarnings = exactNightEarnings;
+
+    if (exactTotalHours > 0) {
+        const ratio = paidHours / exactTotalHours;
+        paidNormalHours = exactNormalHours * ratio;
+        paidNightHours = exactNightHours * ratio;
+        normalEarnings = exactNormalEarnings * ratio;
+        nightEarnings = exactNightEarnings * ratio;
+    }
+
     const kmEarnings = (session.km || 0) * settings.kmRate;
     const bonus = session.bonus || 0;
     const earningsBrut = normalEarnings + nightEarnings + kmEarnings + bonus;
@@ -588,7 +706,7 @@ function calculateSessionEarnings(session) {
         totalHours: paidHours, exactTotalHours, normalHours: paidNormalHours,
         nightHours: paidNightHours, normalEarnings, nightEarnings, kmEarnings, bonus,
         earnings: earningsBrut, earningsBrut, earningsNet,
-        baseRate, effectiveRate, isSunday, isHoliday, surchargePercent
+        baseRate, effectiveRate, isSunday, isHoliday, surchargePercent: baseSurchargePercent
     };
 }
 

@@ -247,15 +247,28 @@
                     <input type="text" id="session-name" name="session-name" required>
                 </div>
                 
-                <div class="form-group">
-                    <label for="session-date">Date (ou Mois pour jours multiples)</label>
-                    <input type="date" id="session-date" name="session-date" required>
+                <div class="form-group mode-toggle-group" id="date-mode-toggle" style="margin-bottom: 24px;">
+                    <div class="segment-control">
+                        <input type="radio" name="date-mode" id="mode-single" value="single" checked>
+                        <label for="mode-single">Date unique</label>
+                        
+                        <input type="radio" name="date-mode" id="mode-multi" value="multi">
+                        <label for="mode-multi">Jours multiples</label>
+                    </div>
+                </div>
+
+                <div class="form-group" id="group-single-date">
+                    <label for="session-date">Date de la garde</label>
+                    <input type="date" id="session-date" name="session-date">
                 </div>
                 
-                <div class="form-group" id="group-multi-days">
-                    <label for="session-multi-days">Jours multiples (Optionnel, ex: 8, 10, 15)</label>
-                    <input type="text" id="session-multi-days" name="session-multi-days" placeholder="Laissez vide pour une seule garde">
-                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">Crée plusieurs gardes sur le mois de la date choisie.</div>
+                <div class="form-group hidden" id="group-multi-days">
+                    <label for="session-month">Mois (pour création multiple)</label>
+                    <input type="month" id="session-month" name="session-month" style="margin-bottom: 12px;">
+                    
+                    <label for="session-multi-days">Jours à ajouter (ex: 8, 10, 15)</label>
+                    <input type="text" id="session-multi-days" name="session-multi-days" placeholder="Séparés par des virgules">
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">Créera une garde pour chaque jour saisi dans le mois choisi.</div>
                 </div>
                 
                 <div class="form-group form-group-row">
@@ -297,6 +310,31 @@
                         <span class="checkbox-text">👶 4 enfants ou plus à garder</span>
                     </label>
                     <div class="form-hint" id="multi-child-hint" style="display:none;">Majoration appliquée sur le taux horaire.</div>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-label" for="session-has-surcharge">
+                        <input type="checkbox" id="session-has-surcharge" name="session-has-surcharge">
+                        <span class="checkbox-custom"></span>
+                        <span class="checkbox-text">✨ Majoration exceptionnelle</span>
+                    </label>
+                </div>
+                
+                <div class="form-group hidden" id="group-exceptional-surcharge" style="background: var(--primary-light); padding: 12px; border-radius: var(--radius-md);">
+                    <label for="session-surcharge-percent" style="color: var(--primary-dark);">Pourcentage de majoration (%)</label>
+                    <input type="number" id="session-surcharge-percent" step="1" placeholder="Ex: 10" style="margin-bottom: 12px;">
+                    
+                    <div class="form-group-row">
+                        <div class="form-col">
+                            <label for="session-surcharge-start" style="color: var(--primary-dark);">Heure de début</label>
+                            <input type="time" id="session-surcharge-start">
+                        </div>
+                        <div class="form-col">
+                            <label for="session-surcharge-end" style="color: var(--primary-dark);">Heure de fin</label>
+                            <input type="time" id="session-surcharge-end">
+                        </div>
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--primary-dark); margin-top: 4px;">Optionnel. Laissez les heures vides pour appliquer à toute la garde. Se cumule avec les autres majorations.</div>
                 </div>
                 
                 <div class="form-group">
