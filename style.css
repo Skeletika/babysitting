@@ -236,13 +236,16 @@ button {
     margin-left: 8px;
     border-left: 2px solid var(--primary-light);
 }
+
 .timeline-item {
     position: relative;
 }
+
 .timeline-item::before {
     content: '';
     position: absolute;
-    left: -33px; /* 24px padding + 8px half-width + 1px border */
+    left: -33px;
+    /* 24px padding + 8px half-width + 1px border */
     top: 24px;
     width: 16px;
     height: 16px;
@@ -680,7 +683,7 @@ textarea::placeholder {
     transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
-.segment-control input[type="radio"]:checked + label {
+.segment-control input[type="radio"]:checked+label {
     background-color: var(--surface-color);
     color: var(--primary);
     box-shadow: var(--shadow-sm);
@@ -690,12 +693,13 @@ textarea::placeholder {
 @media (max-width: 480px) {
     body {
         font-size: 14px;
+        margin: 40px 20px 20px 20px;
     }
-    
+
     .app-header {
         padding: 12px 16px;
     }
-    
+
     .app-main {
         padding: 12px 16px;
     }
@@ -703,42 +707,42 @@ textarea::placeholder {
     .salary-display {
         padding: 16px;
     }
-    
+
     .salary-amount {
         font-size: 2.2rem;
     }
-    
+
     .btn-pill {
         padding: 6px 12px;
         font-size: 0.75rem;
     }
-    
+
     .modal-content {
         padding: 16px;
         max-height: 90vh;
     }
-    
+
     .form-group label {
         font-size: 0.85rem;
     }
-    
+
     .stepper-btn {
         width: 36px !important;
         height: 36px !important;
     }
-    
+
     .session-item {
         padding: 12px;
     }
-    
+
     .session-earnings .session-cost {
         font-size: 0.9rem;
     }
-    
+
     #calendar-month-view .calendar-grid {
         gap: 2px;
     }
-    
+
     .calendar-day-box {
         font-size: 0.8rem;
     }
