@@ -134,15 +134,31 @@ const btnIncHours = document.getElementById('btn-inc-hours');
 const btnDecHours = document.getElementById('btn-dec-hours');
 const btnResetHours = document.getElementById('btn-reset-hours');
 
+// Stepper (template modal)
+const elTemplateStart = document.getElementById('template-start');
+const elTemplateEnd = document.getElementById('template-end');
+const elTemplatePaidHours = document.getElementById('template-paid-hours');
+const elTemplateCalcHoursText = document.getElementById('template-calculated-hours-text');
+const btnTemplateIncHours = document.getElementById('btn-template-inc-hours');
+const btnTemplateDecHours = document.getElementById('btn-template-dec-hours');
+const btnTemplateResetHours = document.getElementById('btn-template-reset-hours');
+
 // ─── State variables ──────────────────────────────────────────────────────────
 let isManualOverride = false;
 let currentCalculatedHours = 0;
+let isTemplateManualOverride = false;
+let currentTemplateCalculatedHours = 0;
 let calendarCurrent = new Date(); // currently displayed month
 let calendarDayCurrent = new Date(); // currently displayed day
 let calendarMode = 'day'; // 'day' or 'month'
 let isSelectionMode = false;
 let selectedSessionIds = new Set();
 let currentDayDetailsDate = null;
+
+// Mois sélectionné pour l'affichage du salaire (navigation ← →)
+let selectedMonth = { year: new Date().getFullYear(), month: new Date().getMonth() };
+let lastMainView = 'calendar';
+
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 function init() {
@@ -183,18 +199,23 @@ function getColorForChild(name, lightness = 65) {
 function setupEventListeners() {
     // Navigation
     btnSettings.addEventListener('click', () => switchView('settings'));
-    btnCloseSettings.addEventListener('click', () => switchView('sessions'));
+    btnCloseSettings.addEventListener('click', () => switchView(lastMainView));
     btnShowTemplates.addEventListener('click', () => switchView('templates'));
-    btnBackSessions.addEventListener('click', () => switchView('sessions'));
+    btnBackSessions.addEventListener('click', () => switchView(lastMainView));
     btnShowCalendar.addEventListener('click', () => switchView('calendar'));
     btnBackToSessions.addEventListener('click', () => switchView('sessions'));
+
+    // Salary month navigation
+    document.getElementById('btn-prev-salary-month').addEventListener('click', () => navigateSalaryMonth(-1));
+    document.getElementById('btn-next-salary-month').addEventListener('click', () => navigateSalaryMonth(1));
+
 
     // Payslip
     btnShowPayslip.addEventListener('click', () => {
         renderPayslip();
         switchView('payslip');
     });
-    btnBackFromPayslip.addEventListener('click', () => switchView('sessions'));
+    btnBackFromPayslip.addEventListener('click', () => switchView(lastMainView));
 
     // Calendar navigation
     btnToggleCalendarView.addEventListener('click', toggleCalendarView);
@@ -309,12 +330,64 @@ function setupEventListeners() {
             }
         });
     }
+
+    // Template Stepper
+    if (elTemplateStart) elTemplateStart.addEventListener('change', updateTemplateCalculatedHoursUI);
+    if (elTemplateEnd) elTemplateEnd.addEventListener('change', updateTemplateCalculatedHoursUI);
+    if (btnTemplateIncHours) {
+        btnTemplateIncHours.addEventListener('click', () => {
+            elTemplatePaidHours.value = parseInt(elTemplatePaidHours.value || 0) + 1;
+            isTemplateManualOverride = true;
+        });
+    }
+    if (btnTemplateDecHours) {
+        btnTemplateDecHours.addEventListener('click', () => {
+            let v = parseInt(elTemplatePaidHours.value || 0) - 1;
+            if (v < 0) v = 0;
+            elTemplatePaidHours.value = v;
+            isTemplateManualOverride = true;
+        });
+    }
+    if (btnTemplateResetHours) {
+        btnTemplateResetHours.addEventListener('click', () => {
+            isTemplateManualOverride = false;
+            elTemplatePaidHours.value = currentTemplateCalculatedHours;
+        });
+    }
+    if (elTemplatePaidHours) {
+        elTemplatePaidHours.addEventListener('input', () => { isTemplateManualOverride = true; });
+    }
+
+    // Template Multi-children checkbox hint toggle
+    const templateMultiChildCheckbox = document.getElementById('template-multi-children');
+    const templateMultiChildHint = document.getElementById('template-multi-child-hint');
+    if (templateMultiChildCheckbox && templateMultiChildHint) {
+        templateMultiChildCheckbox.addEventListener('change', () => {
+            templateMultiChildHint.style.display = templateMultiChildCheckbox.checked ? 'block' : 'none';
+        });
+    }
+
+    // Template Exceptional Surcharge Toggle
+    const templateSurchargeCheckbox = document.getElementById('template-has-surcharge');
+    const templateSurchargeGroup = document.getElementById('template-group-exceptional-surcharge');
+    if (templateSurchargeCheckbox && templateSurchargeGroup) {
+        templateSurchargeCheckbox.addEventListener('change', () => {
+            if (templateSurchargeCheckbox.checked) {
+                templateSurchargeGroup.classList.remove('hidden');
+            } else {
+                templateSurchargeGroup.classList.add('hidden');
+            }
+        });
+    }
 }
 
 // ─── View Management ──────────────────────────────────────────────────────────
 function switchView(viewName) {
     Object.values(views).forEach(v => v.classList.add('hidden'));
     if (views[viewName]) views[viewName].classList.remove('hidden');
+    if (viewName === 'calendar' || viewName === 'sessions') {
+        lastMainView = viewName;
+    }
     if (viewName === 'settings') populateSettingsForm();
     if (viewName === 'calendar') renderCalendar();
     if (viewName === 'payslip') renderPayslip();
@@ -334,6 +407,13 @@ function updateCalculatedHoursUI() {
     currentCalculatedHours = exact > 0 ? Math.ceil(exact) : 0;
     elCalcHoursText.textContent = `${formatHours(exact)} ➔ ${currentCalculatedHours}h`;
     if (!isManualOverride) elPaidHours.value = currentCalculatedHours;
+}
+
+function updateTemplateCalculatedHoursUI() {
+    const exact = getExactCalculatedHours(elTemplateStart.value, elTemplateEnd.value);
+    currentTemplateCalculatedHours = exact > 0 ? Math.ceil(exact) : 0;
+    elTemplateCalcHoursText.textContent = `${formatHours(exact)} ➔ ${currentTemplateCalculatedHours}h`;
+    if (!isTemplateManualOverride) elTemplatePaidHours.value = currentTemplateCalculatedHours;
 }
 
 function formatHours(decimal) {
@@ -778,9 +858,13 @@ function updateTotals() {
     const now = new Date();
     const curMonth = now.getMonth();
     const curYear = now.getFullYear();
+
+    // Utilise le mois sélectionné (pas forcément le mois actuel)
+    const { year: selYear, month: selMonth } = selectedMonth;
+
     const monthSessions = sessions.filter(s => {
         const d = new Date(s.date);
-        return d.getMonth() === curMonth && d.getFullYear() === curYear;
+        return d.getMonth() === selMonth && d.getFullYear() === selYear;
     });
 
     let totalBrut = 0, totalNet = 0, totalHours = 0, totalKm = 0;
@@ -798,9 +882,28 @@ function updateTotals() {
         sumBonus += st.bonus;
     });
 
-    const monthName = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-    salaryMonthTitle.textContent = `Salaire de ${monthName.charAt(0).toUpperCase() + monthName.slice(1)}`;
-    totalSalaryEl.textContent = totalBrut.toFixed(2);
+    // Nom du mois sélectionné
+    const selDate = new Date(selYear, selMonth, 1);
+    const monthName = selDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    const monthNameCap = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+
+    // Badge contextuel
+    let badgeHtml = '';
+    if (selYear === curYear && selMonth === curMonth) {
+        badgeHtml = '<span class="month-nav-badge month-nav-badge--current">Actuel</span>';
+        salaryMonthTitle.textContent = `Salaire net du mois`;
+    } else if (selYear > curYear || (selYear === curYear && selMonth > curMonth)) {
+        badgeHtml = '<span class="month-nav-badge month-nav-badge--future">Prévu</span>';
+        salaryMonthTitle.textContent = `Salaire net prévu`;
+    } else {
+        salaryMonthTitle.textContent = `Salaire net de ${monthNameCap}`;
+    }
+
+    // Mise à jour du label du navigateur
+    const labelEl = document.getElementById('salary-selected-month-label');
+    if (labelEl) labelEl.innerHTML = monthNameCap + badgeHtml;
+
+    totalSalaryEl.textContent = totalNet.toFixed(2);
     totalHoursEl.textContent = formatHours(totalHours);
     totalKmEl.textContent = `${totalKm} km`;
 
@@ -810,6 +913,17 @@ function updateTotals() {
     if (sumKm > 0) parts.push(`Km: ${sumKm.toFixed(2)}€`);
     totalBreakdownEl.innerHTML = parts.join(' &nbsp;|&nbsp; ');
 }
+
+// ─── Salary Month Navigation ──────────────────────────────────────────────────
+function navigateSalaryMonth(direction) {
+    let { year, month } = selectedMonth;
+    month += direction;
+    if (month > 11) { month = 0; year++; }
+    if (month < 0)  { month = 11; year--; }
+    selectedMonth = { year, month };
+    updateTotals();
+}
+
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
 function populateSettingsForm() {
@@ -834,7 +948,7 @@ function handleSettingsSubmit(e) {
     settings.kmRate = parseFloat(document.getElementById('km-rate').value) || 0.45;
     settings.brutToNetRatio = parseFloat(document.getElementById('brut-to-net-ratio').value) || 0.7812;
     saveData();
-    switchView('sessions');
+    switchView(lastMainView);
     updateDashboard();
 }
 
@@ -966,18 +1080,63 @@ function renderMonthView() {
 // ─── Templates ────────────────────────────────────────────────────────────────
 function openTemplateModal(template = null) {
     templateForm.reset();
+    isTemplateManualOverride = false;
+
+    const multiChildCheckbox = document.getElementById('template-multi-children');
+    const multiChildHint = document.getElementById('template-multi-child-hint');
+    const notesField = document.getElementById('template-notes');
+
+    const surchargeCheckbox = document.getElementById('template-has-surcharge');
+    const surchargeGroup = document.getElementById('template-group-exceptional-surcharge');
+    const surchargePercentField = document.getElementById('template-surcharge-percent');
+    const surchargeStartField = document.getElementById('template-surcharge-start');
+    const surchargeEndField = document.getElementById('template-surcharge-end');
+
     if (template) {
         document.getElementById('template-id').value = template.id;
         document.getElementById('template-name').value = template.name;
-        document.getElementById('template-start').value = template.startTime;
-        document.getElementById('template-end').value = template.endTime;
+        elTemplateStart.value = template.startTime;
+        elTemplateEnd.value = template.endTime;
         document.querySelectorAll('input[name="template-days"]').forEach(cb => {
             cb.checked = template.days.includes(parseInt(cb.value));
         });
+
+        document.getElementById('template-km').value = template.km || '';
+        document.getElementById('template-bonus').value = template.bonus || '';
+        if (multiChildCheckbox) multiChildCheckbox.checked = template.multiChildren || false;
+        if (multiChildHint) multiChildHint.style.display = template.multiChildren ? 'block' : 'none';
+        if (notesField) notesField.value = template.notes || '';
+
+        if (surchargeCheckbox) {
+            surchargeCheckbox.checked = template.hasExceptionalSurcharge || false;
+            if (template.hasExceptionalSurcharge) surchargeGroup.classList.remove('hidden');
+            else surchargeGroup.classList.add('hidden');
+        }
+        if (surchargePercentField) surchargePercentField.value = template.exceptionalSurchargePercent || '';
+        if (surchargeStartField) surchargeStartField.value = template.exceptionalSurchargeStart || '';
+        if (surchargeEndField) surchargeEndField.value = template.exceptionalSurchargeEnd || '';
+
+        isTemplateManualOverride = template.isManualOverride || false;
+        updateTemplateCalculatedHoursUI();
+        if (template.paidHours !== undefined) elTemplatePaidHours.value = template.paidHours;
+
         document.getElementById('template-modal-title').textContent = 'Modifier modèle';
         btnDeleteTemplate.classList.remove('hidden');
     } else {
         document.getElementById('template-id').value = '';
+        if (multiChildCheckbox) multiChildCheckbox.checked = false;
+        if (multiChildHint) multiChildHint.style.display = 'none';
+        if (notesField) notesField.value = '';
+
+        if (surchargeCheckbox) {
+            surchargeCheckbox.checked = false;
+            surchargeGroup.classList.add('hidden');
+        }
+        if (surchargePercentField) surchargePercentField.value = '';
+        if (surchargeStartField) surchargeStartField.value = '';
+        if (surchargeEndField) surchargeEndField.value = '';
+
+        updateTemplateCalculatedHoursUI();
         document.getElementById('template-modal-title').textContent = 'Nouveau modèle';
         btnDeleteTemplate.classList.add('hidden');
     }
@@ -995,12 +1154,27 @@ function handleTemplateSubmit(e) {
     if (days.length === 0) { alert('Veuillez sélectionner au moins un jour.'); return; }
 
     const id = document.getElementById('template-id').value;
+    const multiChildCheckbox = document.getElementById('template-multi-children');
+    const notesField = document.getElementById('template-notes');
+    const surchargeCheckbox = document.getElementById('template-has-surcharge');
+    const hasExceptionalSurcharge = surchargeCheckbox ? surchargeCheckbox.checked : false;
+
     const data = {
         id: id || Date.now().toString(),
         name: document.getElementById('template-name').value,
         days,
-        startTime: document.getElementById('template-start').value,
-        endTime: document.getElementById('template-end').value
+        startTime: elTemplateStart.value,
+        endTime: elTemplateEnd.value,
+        paidHours: parseInt(elTemplatePaidHours.value) || 0,
+        isManualOverride: isTemplateManualOverride,
+        km: parseFloat(document.getElementById('template-km').value) || 0,
+        bonus: parseFloat(document.getElementById('template-bonus').value) || 0,
+        multiChildren: multiChildCheckbox ? multiChildCheckbox.checked : false,
+        notes: notesField ? notesField.value.trim() : '',
+        hasExceptionalSurcharge: hasExceptionalSurcharge,
+        exceptionalSurchargePercent: hasExceptionalSurcharge ? (parseFloat(document.getElementById('template-surcharge-percent').value) || 0) : 0,
+        exceptionalSurchargeStart: hasExceptionalSurcharge ? document.getElementById('template-surcharge-start').value : '',
+        exceptionalSurchargeEnd: hasExceptionalSurcharge ? document.getElementById('template-surcharge-end').value : ''
     };
 
     if (id) {
@@ -1032,13 +1206,21 @@ function renderTemplates() {
     }
     const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
     templates.forEach(t => {
+        let badges = '';
+        if (t.multiChildren) badges += '<span class="session-multi-child-badge">👶 4+ enfants</span> ';
+        if (t.hasExceptionalSurcharge) badges += `<span class="session-multi-child-badge" style="background:#EDE9FE;color:#6D28D9;">✨ Exceptionnel +${t.exceptionalSurchargePercent}%</span> `;
+        if (t.km) badges += `<span class="session-multi-child-badge" style="background:#E0F2FE;color:#0369A1;">🚗 ${t.km} km</span> `;
+        if (t.bonus) badges += `<span class="session-multi-child-badge" style="background:#DCFCE7;color:#15803D;">🎁 ${t.bonus} €</span> `;
+        if (t.notes) badges += '<span class="session-notes-badge">📝 Note</span>';
+
         const li = document.createElement('li');
         li.className = 'template-item';
         li.innerHTML = `
             <div class="session-info">
                 <span class="session-name">${t.name}</span>
                 <span class="session-date">${t.days.map(d => dayNames[d]).join(', ')}</span>
-                <span class="session-hours" style="font-size:0.8rem;">${t.startTime} – ${t.endTime}</span>
+                <span class="session-hours" style="font-size:0.8rem;">${t.startTime} – ${t.endTime} ${t.paidHours ? `(${t.paidHours}h payées)` : ''}</span>
+                ${badges ? '<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">' + badges + '</div>' : ''}
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
                 <button class="btn-text" style="color:var(--primary);" onclick="generateFromTemplate('${t.id}')">Générer</button>
@@ -1070,8 +1252,16 @@ window.generateFromTemplate = function (templateId) {
             id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
             name: t.name, date: dateStr,
             startTime: t.startTime, endTime: t.endTime,
-            paidHours: exact > 0 ? Math.ceil(exact) : 0,
-            isManualOverride: false, km: 0, bonus: 0
+            paidHours: t.paidHours !== undefined ? t.paidHours : (exact > 0 ? Math.ceil(exact) : 0),
+            isManualOverride: t.isManualOverride || false,
+            km: t.km || 0,
+            bonus: t.bonus || 0,
+            multiChildren: t.multiChildren || false,
+            notes: t.notes || '',
+            hasExceptionalSurcharge: t.hasExceptionalSurcharge || false,
+            exceptionalSurchargePercent: t.exceptionalSurchargePercent || 0,
+            exceptionalSurchargeStart: t.exceptionalSurchargeStart || '',
+            exceptionalSurchargeEnd: t.exceptionalSurchargeEnd || ''
         });
         added++;
     }
@@ -1081,7 +1271,7 @@ window.generateFromTemplate = function (templateId) {
         updateDashboard();
         renderCalendar();
         alert(`${added} garde(s) générée(s) pour ce mois !`);
-        switchView('sessions');
+        switchView(lastMainView);
     } else {
         alert('Aucune nouvelle garde à générer (déjà existantes ou aucun jour correspondant).');
     }
@@ -1114,17 +1304,19 @@ window.editTemplate = id => { const t = templates.find(t => t.id === id); if (t)
 // ─── Payslip ──────────────────────────────────────────────────────────────────
 function renderPayslip() {
     payslipContent.innerHTML = '';
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
+    const { year: selYear, month: selMonth } = selectedMonth;
 
     const monthSessions = sessions.filter(s => {
         const d = new Date(s.date);
-        return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+        return d.getMonth() === selMonth && d.getFullYear() === selYear;
     });
 
+    const selDate = new Date(selYear, selMonth, 1);
+    const monthName = selDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    const monthNameCap = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+
     if (monthSessions.length === 0) {
-        payslipContent.innerHTML = '<div class="empty-state">Aucune donnée pour ce mois.</div>';
+        payslipContent.innerHTML = `<div class="empty-state">Aucune donnée pour ${monthNameCap}.</div>`;
         return;
     }
 
@@ -1168,7 +1360,7 @@ function renderPayslip() {
     }).join('');
 
     payslipContent.innerHTML = `
-        <h4 style="margin-bottom:16px; color:var(--primary-dark); text-transform:uppercase; letter-spacing:1px; font-size:0.85rem;">Récapitulatif Global</h4>
+        <h4 style="margin-bottom:16px; color:var(--primary-dark); text-transform:uppercase; letter-spacing:1px; font-size:0.85rem;">Récapitulatif — ${monthNameCap}</h4>
         
         <div style="display:grid; grid-template-columns: 1fr auto auto; gap: 8px 16px; margin-bottom: 32px; font-size: 0.95rem;">
             <div style="color:var(--text-muted);">Heures Normales</div>
@@ -1245,7 +1437,7 @@ function importData(e) {
                     saveData();
                     updateDashboard();
                     renderCalendar();
-                    switchView('sessions');
+                    switchView(lastMainView);
                     alert('Données restaurées avec succès !');
                 }
             } else {
